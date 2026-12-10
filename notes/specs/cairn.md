@@ -226,7 +226,7 @@ For advanced users, Cairn can swap Apple's built-in model for a downloadable ope
   - *Ask:* answering a question from notes, with citations.
   - *Backend:* the language model behind Ask and Enrichment.
   - *Benchmark run:* one measured run of the fixed prompt suite on one backend.
-- **Facts still to check on the device:** see "Facts to check yourself" in PLAN.md. They cover the context window size, image attachment support on AFM 3 Core, and the memory use of each candidate MLX model.
+- **Facts still to check on the device:** see "Facts to check yourself" in PLAN.md. They cover image attachment support on AFM 3 Core and the memory use of each candidate MLX model.
 - **Related decision records:**
   - [0001 iOS 27 minimum](../decisions/0001-ios-27-minimum.md)
   - [0002 MLX as the open-model runtime](../decisions/0002-mlx-as-open-model-runtime.md)
