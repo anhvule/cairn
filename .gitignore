@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+build/
+.swiftpm/
+.build/
+
+# Python
+python/.venv/
+__pycache__/
+*.pyc
+
+# Model weights and compiled models (too big for git; download or rebuild them)
+*.safetensors
+*.gguf
+*.bin
+*.mlpackage
+*.mlmodelc
+*.aimodel
+models/
+python/out/
+
+# Screen recordings (link them from notes instead)
+*.mov
+*.mp4
