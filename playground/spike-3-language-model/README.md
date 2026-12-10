@@ -38,12 +38,19 @@ Run the tests (from this folder):
 xcodebuild test -scheme FakeModelSpike-Package -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
-## 2. Context size on the 15 Pro Max: not measured yet
+## 2. Context size on the 15 Pro Max: 8192
 
-1. Open `ContextProbe/ContextProbe.xcodeproj` in Xcode.
-2. Target → Signing & Capabilities → pick your team (change the bundle ID if Xcode says it is taken).
-3. Select the iPhone 15 Pro Max (Developer Mode on, Apple Intelligence on) and Run.
-4. Copy the on-screen report into "Facts to check yourself" in [PLAN.md](../../PLAN.md).
+Measured 2026-12-10 on iOS 27.3:
+
+```
+availability: available
+contextSize: 8192
+tokenCount, 1 sentence (67 chars): 17
+tokenCount, 10 sentences (679 chars): 161
+tokenCount, NoteLabels schema: 69
+```
+
+To run it again, open `ContextProbe/ContextProbe.xcodeproj`, pick your team under Signing & Capabilities, select the phone and Run.
 
 For reference only, the iOS 27.2 **simulator** on the M1 Pro (not the phone) reported:
 
