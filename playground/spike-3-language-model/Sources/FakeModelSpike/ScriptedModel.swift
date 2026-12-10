@@ -12,7 +12,7 @@ public struct ScriptedModel: LanguageModel {
     }
 
     let reply: Reply
-    /// Runs before each text fragment is sent, with its index, so a test can hold the stream open.
+    /// Runs before each text fragment is sent, with its index, so a test can pace the stream.
     let beforeFragment: @Sendable (Int) async -> Void
 
     public init(_ reply: Reply, beforeFragment: @escaping @Sendable (Int) async -> Void = { _ in }) {

@@ -23,5 +23,5 @@ These are values, not a backend protocol.
 - Tests run the real session code, including `@Generable` decoding, with no model.
 - The fake alone can't express "unavailable"; the availability value does.
 - Each new backend (MLX in week 6) must supply its own availability and context budget.
-- Streamed snapshots lag the executor and can repeat, so tests check the final text and that partial text is a prefix of it, not an exact sequence.
+- Streamed snapshots lag the executor and can repeat, so tests check the final text and that partial text is a prefix of it, not an exact sequence. A partial snapshot is only likely on a long, paced reply, and a fake that pauses until one arrives can hang.
 - Not checked yet: tool calls through the fake, and whether the lag is the same on a device.
