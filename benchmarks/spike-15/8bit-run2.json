@@ -1,0 +1,129 @@
+{
+  "device" : "iOS 27.3",
+  "footprintBytesAtEnd" : 1974455432,
+  "load" : {
+    "footprintBytesAfterLoad" : 1916128368,
+    "loadSeconds" : 1.1035890579223633,
+    "mlxActiveBytesAfterLoad" : 1828243464,
+    "model" : "qwen3-1.7b-8bit",
+    "weightBytes" : 1828306685
+  },
+  "mlxPeakBytes" : 1969342672,
+  "results" : [
+    {
+      "output" : "408",
+      "outputTokens" : 3,
+      "prompt" : "What is 17 × 24? Reply with the number only.",
+      "promptTokens" : 28,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.13298404216766357,
+      "tokensPerSecond" : 24.470423504839474
+    },
+    {
+      "output" : "12 pens cost $8.",
+      "outputTokens" : 7,
+      "prompt" : "A shop sells pens at 3 for $2. How much do 12 pens cost? Explain in one sentence.",
+      "promptTokens" : 37,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.2038489580154419,
+      "tokensPerSecond" : 24.828766402157456
+    },
+    {
+      "output" : "Cloud infra overspending, move staging to spot",
+      "outputTokens" : 9,
+      "prompt" : "Give this note a title of at most five words: 'We are overspending on cloud infra. Move the staging cluster to spot instances before March.'",
+      "promptTokens" : 42,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.20550692081451416,
+      "tokensPerSecond" : 24.41445293463466
+    },
+    {
+      "output" : "backend, interviews, follow_up",
+      "outputTokens" : 6,
+      "prompt" : "List three tags for this note, comma separated: 'Interviewed two backend candidates. Priya was strong on databases; follow up next week.'",
+      "promptTokens" : 41,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.206138014793396,
+      "tokensPerSecond" : 24.719027576553792
+    },
+    {
+      "output" : "The launch was postponed from May to June due to a delayed payment review, and marketing requires the new date by Friday, with support still unaware of the change.",
+      "outputTokens" : 32,
+      "prompt" : "Summarize in one sentence: 'The launch moved from May to June because the payment review is late. Marketing needs the new date by Friday. Nobody has told support yet.'",
+      "promptTokens" : 48,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.21028995513916016,
+      "tokensPerSecond" : 24.61292314034454
+    },
+    {
+      "output" : "Based on the note provided:\n\n**\"The launch moved to June. Marketing has the new date. Support has not been told.\"**\n\nWe can infer the following:\n\n- **The launch is now scheduled for June.**\n- **Marketing is aware of the new date.**\n- **Support is not yet informed of the new date.**\n\n### Who has **not been told**?\n\n**Support** has not been told.\n\n---\n\n### Final Answer:\n**Support** has not been told.",
+      "outputTokens" : 98,
+      "prompt" : "Using only this note, who has not been told? Note: 'The launch moved to June. Marketing has the new date. Support has not been told.'",
+      "promptTokens" : 44,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.20843195915222168,
+      "tokensPerSecond" : 24.547800801890933
+    },
+    {
+      "output" : "Je vous appellerai demain matin.",
+      "outputTokens" : 10,
+      "prompt" : "Translate to French: 'I will call you tomorrow morning.'",
+      "promptTokens" : 24,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.13016605377197266,
+      "tokensPerSecond" : 24.53139311135416
+    },
+    {
+      "output" : "The capital of Australia is **Canberra**. It is the political and administrative center of the country, located in the state of Victoria.",
+      "outputTokens" : 28,
+      "prompt" : "What is the capital of Australia?",
+      "promptTokens" : 19,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.12659204006195068,
+      "tokensPerSecond" : 24.569034260619958
+    },
+    {
+      "output" : "Sunlight glows on the screen,  \nHeat rises, whispers of use—  \nPhone warms, still.",
+      "outputTokens" : 23,
+      "prompt" : "Write a haiku about a phone getting warm.",
+      "promptTokens" : 22,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.1292250156402588,
+      "tokensPerSecond" : 24.610146159825526
+    },
+    {
+      "output" : "A token in iOS development is a string of characters used to authenticate and authorize user actions, often used in APIs or services to verify a user's identity. It is typically generated and managed by a server, and it is used to securely access resources or perform actions on behalf of the user.",
+      "outputTokens" : 58,
+      "prompt" : "Explain what a token is to an iOS developer in two sentences.",
+      "promptTokens" : 26,
+      "stoppedAtEndToken" : true,
+      "timeToFirstToken" : 0.13155198097229004,
+      "tokensPerSecond" : 24.63918478986092
+    }
+  ],
+  "thermalStateAtEnd" : 0,
+  "thermalStateAtStart" : 0,
+  "tokenizationSample" : [
+    "34 \"C\"",
+    "1310 \"air\"",
+    "77 \"n\"",
+    "3950 \" token\"",
+    "4756 \"izes\"",
+    "389 \" on\"",
+    "65607 \"-device\"",
+    "25 \":\"",
+    "220 \" \"",
+    "16 \"1\"",
+    "22 \"7\"",
+    "24768 \" ×\"",
+    "220 \" \"",
+    "17 \"2\"",
+    "19 \"4\"",
+    "284 \" =\"",
+    "220 \" \"",
+    "19 \"4\"",
+    "15 \"0\"",
+    "23 \"8\"",
+    "13 \".\""
+  ]
+}

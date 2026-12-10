@@ -71,6 +71,7 @@ General sources: 3Blue1Brown's *Neural networks* and *Transformers* videos, and 
 - **Models to try on 8 GB, at 4-bit:**
   - In the `mlx-swift-lm` registry: Gemma 3 1B (QAT), Qwen3 1.7B / 4B, Llama 3.2 1B / 3B, Gemma 4 E2B / E4B.
   - Phi-4-mini is named by blogs but is not in that list. Measure memory yourself before trusting any model.
+  - **Measured on the 15 Pro Max (2026-12-10): Qwen3-1.7B** uses 1.06 GB at 4-bit (43 tok/s) and 1.92 GB at 8-bit (25 tok/s). [Results](benchmarks/spike-15/README.md).
 
 ## Sources
 
