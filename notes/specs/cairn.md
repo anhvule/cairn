@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent · **Written:** 2026-12-10 · **Source:** the grilling session and [PLAN.md](../../PLAN.md)
 
-> This spec lives locally until the GitHub repo and issue tracker exist. When they do, post it as an issue labelled `ready-for-agent`.
+> Published as [anhvule/cairn#1](https://github.com/anhvule/cairn/issues/1). Discussion and status updates happen there; keep this copy in step with it when the spec changes.
 
 ## Problem Statement
 
