@@ -10,11 +10,11 @@ Spike for issue #15. Measured 2026-12-10 on iOS 27.3 with [the spike app](../../
 | App memory after 10 prompts | 1,114 MB | 1,974 MB |
 | MLX peak during prompts | 1,109 MB | 1,969 MB |
 | Decode speed (median) | 42–43 tok/s | 25 tok/s |
-| Time to first token (median) | 0.16–0.19 s | 0.17–0.20 s |
+| Time to first token (median) | 0.15–0.19 s | 0.17–0.20 s |
 
 - **App memory** is `phys_footprint`, what iOS counts against the app's limit.
 - **Load time** is for a model whose files were probably already in the file cache. A load after a reboot was not measured.
-- **Time to first token** is for prompts of 19–48 tokens. The first prompt of a pass took 0.4 s or more.
+- **Time to first token** is for prompts of 19–48 tokens. In pass 1 the first prompt took over 0.4 s; in pass 2 it did not.
 - **Thermal state** was the same at the start and end of every pass (fair in pass 1, nominal in pass 2). A pass is too short to show throttling.
 - **Not measured:** battery, long prompts, sustained runs.
 - Both passes gave identical replies for the same model.

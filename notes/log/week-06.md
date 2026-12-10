@@ -26,7 +26,7 @@
 | App memory after load, 4-bit / 8-bit | 1.06 / 1.92 GB | `phys_footprint` |
 | Weights, 4-bit / 8-bit | 0.97 / 1.83 GB | file size |
 | Load time, 4-bit / 8-bit | 0.6 / 1.1 s | load plus forced `eval`, files likely cached |
-| Time to first token | 0.16–0.20 s | median, prompts of 19–48 tokens |
+| Time to first token | 0.15–0.20 s | median, prompts of 19–48 tokens |
 
 Full table and replies: [benchmarks/spike-15](../../benchmarks/spike-15/README.md).
 

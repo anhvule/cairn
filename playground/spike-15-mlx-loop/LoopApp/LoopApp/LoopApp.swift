@@ -65,6 +65,7 @@ final class Model {
         busy = true
         defer { busy = false }
         UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         do {
             log("Loading \(name)")
             let loop = try await loaded(name)
