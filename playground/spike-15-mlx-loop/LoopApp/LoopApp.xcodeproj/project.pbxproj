@@ -1,0 +1,24 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000007; compatibilityVersion = "Xcode 16.0"; mainGroup = A00000000000000000000002; packageReferences = (A0000000000000000000000E); productRefGroup = A00000000000000000000003; targets = (A00000000000000000000004); };
+		A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000005, A00000000000000000000003); sourceTree = "<group>"; };
+		A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000006); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000A; buildPhases = (A0000000000000000000000D, A00000000000000000000011); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (A00000000000000000000005); name = LoopApp; packageProductDependencies = (A0000000000000000000000F); productName = LoopApp; productReference = A00000000000000000000006; productType = "com.apple.product-type.application"; };
+		A00000000000000000000005 = {isa = PBXFileSystemSynchronizedRootGroup; path = LoopApp; sourceTree = "<group>"; };
+		A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoopApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000008); defaultConfigurationName = Release; };
+		A00000000000000000000008 = {isa = XCBuildConfiguration; name = Release; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 27.0; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; SWIFT_COMPILATION_MODE = wholemodule;}; };
+		A0000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000B); defaultConfigurationName = Release; };
+		A0000000000000000000000B = {isa = XCBuildConfiguration; name = Release; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = dev.cairn.mlxloop; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1;}; };
+		A0000000000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A0000000000000000000000E = {isa = XCLocalSwiftPackageReference; relativePath = ..; };
+		A0000000000000000000000F = {isa = XCSwiftPackageProductDependency; productName = MLXLoop; };
+		A00000000000000000000010 = {isa = PBXBuildFile; productRef = A0000000000000000000000F; };
+		A00000000000000000000011 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000010); runOnlyForDeploymentPostprocessing = 0; };
+	};
+	rootObject = A00000000000000000000001;
+}
