@@ -4,6 +4,7 @@ import SwiftUI
 struct NoteListView: View {
     let engine: CairnEngine
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
     @State private var captureError: String?
 
@@ -21,14 +22,32 @@ struct NoteListView: View {
                             .foregroundStyle(.red)
                     }
                 }
+                if let notice = engine.availability.notice {
+                    Section {
+                        AvailabilityNoticeView(notice: notice)
+                    }
+                }
                 Section {
                     ForEach(engine.notes) { note in
-                        NoteRow(note: note)
+                        NavigationLink(value: note) {
+                            NoteRow(note: note)
+                        }
                     }
                 }
             }
             .accessibilityIdentifier("note-list")
             .navigationTitle("Cairn")
+            .navigationDestination(for: Note.self) { note in
+                NoteDetailView(engine: engine, note: note)
+            }
+        }
+        // On the stack, so it keeps running while a note is open.
+        .task { await engine.monitorAvailability() }
+        .onChange(of: scenePhase) {
+            // Coming back from Settings shouldn't wait for the next poll.
+            if scenePhase == .active {
+                engine.refreshAvailability()
+            }
         }
     }
 

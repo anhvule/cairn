@@ -28,9 +28,19 @@ private enum Launch {
     @MainActor
     init() {
         do {
-            self = .ready(try CairnEngine())
+            self = .ready(try Self.openEngine())
         } catch {
             self = .failed(error.localizedDescription)
         }
+    }
+
+    @MainActor
+    private static func openEngine() throws -> CairnEngine {
+        #if DEBUG
+        if let availability = DebugAvailability.provider() {
+            return try CairnEngine(availability: availability)
+        }
+        #endif
+        return try CairnEngine()
     }
 }
