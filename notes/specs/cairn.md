@@ -179,8 +179,8 @@ For advanced users, Cairn can swap Apple's built-in model for a downloadable ope
   - Tests never assert on the exact wording of a prompt, on internal call order, or on SwiftUI view structure.
 - **Fake language model:**
   - A scripted fake that conforms to Apple's `LanguageModel` protocol and is injected through the core API.
-  - It can return structured enrichment output, streamed text, a context-overflow error, a guardrail refusal, and an unavailable state.
-  - **To check in week 1:** whether a test fake can conform to that protocol. If not, add a minimal Cairn-owned protocol *at the same injection point* and record the change in a decision record.
+  - It can return structured enrichment output, streamed text, a context-overflow error and a guardrail refusal.
+  - **Checked:** a fake can conform. The protocol has no availability, context size or token count, so those are injected beside the model ([decision 0004](../decisions/0004-testing-the-language-model.md)).
 - **Fake embedder:** deterministic, for example hashed bag-of-words vectors, so ranking tests are meaningful and repeatable.
 - **Device-only capture tests:** speech and OCR are not faked. Recorded audio clips and document images run through the real frameworks on the 15 Pro Max. Assertions check that key phrases appear rather than an exact transcript.
 - **Modules tested:** CairnCore via its API, covering capture, enrichment, index and search, Ask with context budgeting, and availability handling.

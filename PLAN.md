@@ -61,6 +61,8 @@ General sources: 3Blue1Brown's *Neural networks* and *Transformers* videos, and 
 ## Facts to check yourself (from research on 2026-12-10)
 
 - **Context window on the 15 Pro Max:** probably 4K tokens (an Apple engineer on the forums); the WWDC26 sample printed 8192, likely on a Core Advanced device. Read `SystemLanguageModel.default.contextSize` at runtime in week 1.
+  - **Measured on the 15 Pro Max: not yet.** Run [the probe](playground/spike-3-language-model/README.md) and fill in: `contextSize` = _, `tokenCount(for:)` of the 67-character sample = _, of the 679-character sample = _.
+  - The iOS 27.2 simulator (not the phone) reported 4096, 17 and 161.
 - **Image `Attachment` on AFM 3 Core:** may need Core Advanced. Test in week 3.
 - **Foundation Models adapters:** deprecated. The toolkit doesn't work with OS 27. Out of scope.
 - **Core ML:** now for non-neural models only. Neural models use **Core AI**.
