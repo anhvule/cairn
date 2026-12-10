@@ -1,0 +1,14 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "CairnCore",
+    platforms: [.iOS("27.0")],
+    products: [
+        .library(name: "CairnCore", targets: ["CairnCore"]),
+    ],
+    targets: [
+        .target(name: "CairnCore"),
+        .testTarget(name: "CairnCoreTests", dependencies: ["CairnCore"]),
+    ]
+)

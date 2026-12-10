@@ -1,0 +1,389 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		CA1000000000000000000101 /* CairnCore in Frameworks */ = {isa = PBXBuildFile; productRef = CA1000000000000000000401 /* CairnCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CA1000000000000000000501 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CA1000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CA1000000000000000000201;
+			remoteInfo = Cairn;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		CA1000000000000000000601 /* Cairn.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cairn.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA1000000000000000000602 /* CairnUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CairnUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA1000000000000000000603 /* CairnCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = CairnCore; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		CA1000000000000000000701 /* Cairn */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Cairn;
+			sourceTree = "<group>";
+		};
+		CA1000000000000000000702 /* CairnUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CairnUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CA1000000000000000000801 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA1000000000000000000101 /* CairnCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA1000000000000000000802 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		CA1000000000000000000901 = {
+			isa = PBXGroup;
+			children = (
+				CA1000000000000000000603 /* CairnCore */,
+				CA1000000000000000000701 /* Cairn */,
+				CA1000000000000000000702 /* CairnUITests */,
+				CA1000000000000000000902 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CA1000000000000000000902 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CA1000000000000000000601 /* Cairn.app */,
+				CA1000000000000000000602 /* CairnUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CA1000000000000000000201 /* Cairn */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA1000000000000000001102 /* Build configuration list for PBXNativeTarget "Cairn" */;
+			buildPhases = (
+				CA1000000000000000001001 /* Sources */,
+				CA1000000000000000000801 /* Frameworks */,
+				CA1000000000000000001201 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				CA1000000000000000000701 /* Cairn */,
+			);
+			name = Cairn;
+			packageProductDependencies = (
+				CA1000000000000000000401 /* CairnCore */,
+			);
+			productName = Cairn;
+			productReference = CA1000000000000000000601 /* Cairn.app */;
+			productType = "com.apple.product-type.application";
+		};
+		CA1000000000000000000202 /* CairnUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA1000000000000000001103 /* Build configuration list for PBXNativeTarget "CairnUITests" */;
+			buildPhases = (
+				CA1000000000000000001002 /* Sources */,
+				CA1000000000000000000802 /* Frameworks */,
+				CA1000000000000000001202 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CA1000000000000000001301 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				CA1000000000000000000702 /* CairnUITests */,
+			);
+			name = CairnUITests;
+			productName = CairnUITests;
+			productReference = CA1000000000000000000602 /* CairnUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CA1000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					CA1000000000000000000201 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					CA1000000000000000000202 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = CA1000000000000000000201;
+					};
+				};
+			};
+			buildConfigurationList = CA1000000000000000001101 /* Build configuration list for PBXProject "Cairn" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = CA1000000000000000000901;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				CA1000000000000000000301 /* XCLocalSwiftPackageReference "CairnCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = CA1000000000000000000902 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CA1000000000000000000201 /* Cairn */,
+				CA1000000000000000000202 /* CairnUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		CA1000000000000000001201 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA1000000000000000001202 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		CA1000000000000000001001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA1000000000000000001002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		CA1000000000000000001301 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CA1000000000000000000201 /* Cairn */;
+			targetProxy = CA1000000000000000000501 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		CA1000000000000000001401 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		CA1000000000000000001402 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		CA1000000000000000001403 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.Cairn;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CA1000000000000000001404 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.Cairn;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		CA1000000000000000001405 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Cairn;
+			};
+			name = Debug;
+		};
+		CA1000000000000000001406 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Cairn;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		CA1000000000000000001101 /* Build configuration list for PBXProject "Cairn" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA1000000000000000001401 /* Debug */,
+				CA1000000000000000001402 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA1000000000000000001102 /* Build configuration list for PBXNativeTarget "Cairn" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA1000000000000000001403 /* Debug */,
+				CA1000000000000000001404 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA1000000000000000001103 /* Build configuration list for PBXNativeTarget "CairnUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA1000000000000000001405 /* Debug */,
+				CA1000000000000000001406 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		CA1000000000000000000301 /* XCLocalSwiftPackageReference "CairnCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = CairnCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		CA1000000000000000000401 /* CairnCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CairnCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = CA1000000000000000000001 /* Project object */;
+}
