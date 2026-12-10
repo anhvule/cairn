@@ -14,7 +14,7 @@ public func label(_ note: String, using model: any LanguageModel) async throws -
     return try await session.respond(to: note, generating: NoteLabels.self).content
 }
 
-/// Calls `onSnapshot` with the text so far, each time it grows.
+/// Calls `onSnapshot` with the text so far. The same text can arrive more than once.
 public func summarize(
     _ note: String,
     using model: any LanguageModel,

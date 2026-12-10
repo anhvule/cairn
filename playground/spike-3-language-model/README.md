@@ -28,7 +28,7 @@ What a conformance needs:
 
 Seen on the iOS 27.2 simulator:
 
-- Snapshots lag the executor by a couple of fragments, and repeat. A two-fragment reply produced no partial snapshot. Don't assert exact snapshot sequences.
+- Snapshots lag the executor by a couple of fragments, and repeat. A two-fragment reply produced no partial snapshot, and sometimes none arrives until more fragments do. Don't assert exact snapshot sequences, and don't pause the fake until a snapshot arrives: that can hang.
 - A thrown `LanguageModelError` reaches the caller with the same case.
 - The protocol has **no** availability, `contextSize` or `tokenCount(for:)`. See [decision 0004](../../notes/decisions/0004-testing-the-language-model.md).
 

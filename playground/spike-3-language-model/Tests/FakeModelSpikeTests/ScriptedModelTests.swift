@@ -1,29 +1,31 @@
 import FoundationModels
 import Testing
+import os
 import FakeModelSpike
 
 struct ScriptedModelTests {
-    // The session lags a couple of fragments behind the executor (seen on the iOS 27.2
-    // simulator), so only the last fragment is held. If the session buffered the whole
-    // reply, no snapshot would open the gate and the time limit would fail the test.
-    @Test(.timeLimit(.minutes(1)))
-    func streamsTextBeforeTheReplyIsComplete() async throws {
-        let fragments = ["The ", "infra ", "budget ", "is ", "over."]
-        let (gate, open) = AsyncStream.makeStream(of: Void.self)
-        let model = ScriptedModel(.text(fragments), beforeFragment: { index in
-            guard index == fragments.count - 1 else { return }
-            for await _ in gate { break }
+    // The session lags behind the executor, and sometimes delivers nothing until more
+    // fragments arrive, so the fake must not stop and wait. Instead it paces a long reply
+    // until the first snapshot lands. If the session buffered the whole reply, that
+    // snapshot would be the full text.
+    @Test func streamsTextBeforeTheReplyIsComplete() async throws {
+        let fragments = Array(repeating: "word ", count: 500)
+        let full = fragments.joined()
+        let seen = OSAllocatedUnfairLock(initialState: false)
+        let model = ScriptedModel(.text(fragments), beforeFragment: { _ in
+            if !seen.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
         })
         var snapshots: [String] = []
 
         try await summarize("note", using: model) { text in
             snapshots.append(text)
-            open.yield()
+            seen.withLock { $0 = true }
         }
 
         let first = try #require(snapshots.first)
-        #expect("The infra budget is ".hasPrefix(first))
-        #expect(snapshots.last == "The infra budget is over.")
+        #expect(first.count < full.count)
+        #expect(full.hasPrefix(first))
+        #expect(snapshots.last == full)
     }
 
     @Test func returnsAGenerableResult() async throws {
