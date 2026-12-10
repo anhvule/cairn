@@ -42,6 +42,8 @@ struct SummaryTests {
         (.concurrentRequests, .busy),
         (.contextOverflow, .tooLong),
         (.guardrail, .refused),
+        (.refusal, .refused),
+        (.unsupportedLanguage, .unsupportedLanguage),
         (.assetsGone, .unavailable(.modelNotReady)),
         (.unknown, .failed),
     ])
@@ -92,7 +94,7 @@ struct SummaryTests {
 }
 
 enum Failure: Sendable {
-    case rateLimited, timeout, concurrentRequests, contextOverflow, guardrail, assetsGone, unknown
+    case rateLimited, timeout, concurrentRequests, contextOverflow, guardrail, refusal, unsupportedLanguage, assetsGone, unknown
 
     var error: any Error {
         switch self {
@@ -107,6 +109,12 @@ enum Failure: Sendable {
                 .init(contextSize: 4096, tokenCount: 5000, debugDescription: "scripted"))
         case .guardrail:
             LanguageModelError.guardrailViolation(.init(debugDescription: "scripted"))
+        case .refusal:
+            LanguageModelError.refusal(
+                .init(explanation: "scripted", debugDescription: "scripted"))
+        case .unsupportedLanguage:
+            LanguageModelError.unsupportedLanguageOrLocale(
+                .init(languageCode: "tlh", debugDescription: "scripted"))
         case .assetsGone:
             SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "scripted"))
         case .unknown:

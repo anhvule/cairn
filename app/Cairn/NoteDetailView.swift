@@ -53,6 +53,10 @@ struct NoteDetailView: View {
         }
         .navigationTitle("Note")
         .navigationBarTitleDisplayMode(.inline)
+        // A change in availability makes an earlier failure out of date.
+        .onChange(of: engine.availability) {
+            failure = nil
+        }
         .task(id: request) {
             guard request > 0 else { return }
             await summarize()
@@ -73,10 +77,11 @@ struct NoteDetailView: View {
         }
     }
 
-    private func message(for error: SummaryError) -> String? {
+    private func message(for error: SummaryError) -> String {
         switch error {
-        // The notice above already explains this one.
-        case .unavailable: nil
+        // Shown only while there is no availability notice: the model can fail
+        // this way while the system still reports it as available.
+        case .unavailable: "The on-device model isn't ready yet. Try again in a moment."
         case .busy: "The model is busy. Try again in a moment."
         case .tooLong: "This note is too long to summarize."
         case .refused: "The on-device model declined to summarize this note."
