@@ -169,7 +169,7 @@ For advanced users, Cairn can swap Apple's built-in model for a downloadable ope
 
 - **Minimum iOS 27** (decision record 0001). The app installs on any iOS 27 iPhone; AI features need Apple Intelligence support. The primary test device is the iPhone 15 Pro Max (8 GB RAM, AFM 3 Core).
 - **No network access** for note content. No analytics. Private Cloud Compute is not used (decision record 0003).
-- **Design for a ~4K context window.** Read `contextSize` at runtime rather than hard-coding it.
+- **Design for a ~4K context window.** Read `contextSize` at runtime rather than hard-coding it. (The 15 Pro Max on iOS 27.3 reports 8192; the iOS 27.2 simulator reports 4096.)
 - MLX Swift is the only open-model runtime (decision record 0002).
 
 ## Testing Decisions
@@ -179,8 +179,8 @@ For advanced users, Cairn can swap Apple's built-in model for a downloadable ope
   - Tests never assert on the exact wording of a prompt, on internal call order, or on SwiftUI view structure.
 - **Fake language model:**
   - A scripted fake that conforms to Apple's `LanguageModel` protocol and is injected through the core API.
-  - It can return structured enrichment output, streamed text, a context-overflow error, a guardrail refusal, and an unavailable state.
-  - **To check in week 1:** whether a test fake can conform to that protocol. If not, add a minimal Cairn-owned protocol *at the same injection point* and record the change in a decision record.
+  - It can return structured enrichment output, streamed text, a context-overflow error and a guardrail refusal.
+  - **Checked:** a fake can conform. The protocol has no availability, context size or token count, so those are injected beside the model ([decision 0004](../decisions/0004-testing-the-language-model.md)).
 - **Fake embedder:** deterministic, for example hashed bag-of-words vectors, so ranking tests are meaningful and repeatable.
 - **Device-only capture tests:** speech and OCR are not faked. Recorded audio clips and document images run through the real frameworks on the 15 Pro Max. Assertions check that key phrases appear rather than an exact transcript.
 - **Modules tested:** CairnCore via its API, covering capture, enrichment, index and search, Ask with context budgeting, and availability handling.
