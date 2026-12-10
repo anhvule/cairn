@@ -40,19 +40,24 @@ struct CaptureTests {
     @Test("Empty or whitespace-only text is refused and nothing is saved",
           arguments: ["", "   ", "\n\t \n"])
     func emptyTextRefused(text: String) throws {
-        let engine = try CairnEngine(storage: .inMemory)
-
-        #expect(throws: CaptureError.emptyText) {
-            try engine.capture(text: text)
+        let url = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let engine = try CairnEngine(storage: .file(url))
+            #expect(throws: CaptureError.emptyText) {
+                try engine.capture(text: text)
+            }
+            #expect(engine.notes.isEmpty)
         }
-        #expect(engine.notes.isEmpty)
+
+        let reopened = try CairnEngine(storage: .file(url))
+
+        #expect(reopened.notes.isEmpty)
     }
 
     @Test("Notes persist when the store is opened again, as on relaunch")
     func persistsAcrossInstances() throws {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "CairnTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-            .appending(path: "Cairn.store")
+        let url = temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         let clock = TestClock()
@@ -68,18 +73,22 @@ struct CaptureTests {
         #expect(reopened.notes == saved.reversed())
     }
 
-    @Test("The default on-disk store keeps notes across instances")
+    /// Runs only when no store exists at the default location yet, so it can
+    /// never touch real notes, for example if the tests ever run hosted in the app.
+    @Test("The default on-disk store keeps notes across instances",
+          .enabled(if: !storeExists(at: CairnEngine.defaultStoreURL),
+                   "a store already exists at the default location"))
     func defaultStorePersists() throws {
         let url = CairnEngine.defaultStoreURL
         #expect(url.isFileURL)
         #expect(url.lastPathComponent == "Cairn.store")
+        defer { removeStoreFiles(at: url) }
 
         let note: Note
         do {
             let engine = try CairnEngine()
             note = try engine.capture(text: "default store round trip \(UUID().uuidString)")
         }
-        defer { removeStoreFiles(at: url) }
 
         let reopened = try CairnEngine()
 
@@ -97,8 +106,21 @@ final class TestClock: @unchecked Sendable {
     }
 }
 
+private func temporaryStoreURL() -> URL {
+    FileManager.default.temporaryDirectory
+        .appending(path: "CairnTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        .appending(path: "Cairn.store")
+}
+
+private func storeExists(at url: URL) -> Bool {
+    FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+}
+
 private func removeStoreFiles(at url: URL) {
     for suffix in ["", "-shm", "-wal"] {
-        try? FileManager.default.removeItem(at: URL(filePath: url.path() + suffix))
+        let path = url.path(percentEncoded: false) + suffix
+        if FileManager.default.fileExists(atPath: path) {
+            try? FileManager.default.removeItem(atPath: path)
+        }
     }
 }

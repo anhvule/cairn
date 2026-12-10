@@ -65,7 +65,13 @@ public final class CairnEngine {
             throw error
         }
         let note = Note(record)
-        try reloadNotes()
+        // The note is saved. If the refetch fails, still show it rather than
+        // reporting a failed save, which would invite a duplicate capture.
+        do {
+            try reloadNotes()
+        } catch {
+            notes.insert(note, at: 0)
+        }
         return note
     }
 
