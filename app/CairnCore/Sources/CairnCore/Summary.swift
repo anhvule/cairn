@@ -1,6 +1,6 @@
 import FoundationModels
 
-/// Why a summary could not be produced.
+/// Why the model could not produce a summary or an answer.
 public enum SummaryError: Error, Equatable, Sendable {
     /// AI features are off; see `ModelAvailability.notice`.
     case unavailable(ModelAvailability)
@@ -19,6 +19,8 @@ public enum SummaryError: Error, Equatable, Sendable {
         switch error {
         case let error as SummaryError:
             self = error
+        case let error as LanguageModelSession.ToolCallError:
+            self.init(error.underlyingError)
         case let error as LanguageModelError:
             switch error {
             case .rateLimited, .timeout:

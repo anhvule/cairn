@@ -55,16 +55,26 @@ struct NoteListView: View {
                 NoteDetailView(engine: engine, opened: note)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        AskView(engine: engine)
+                    } label: {
+                        Label("Ask", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                    .accessibilityIdentifier("ask-tab")
+                }
                 if !engine.tags.isEmpty {
-                    Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
-                        Picker("Tag", selection: $tag) {
-                            Text("All notes").tag(String?.none)
-                            ForEach(engine.tags, id: \.self) { tag in
-                                Text(tag).tag(String?.some(tag))
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
+                            Picker("Tag", selection: $tag) {
+                                Text("All notes").tag(String?.none)
+                                ForEach(engine.tags, id: \.self) { tag in
+                                    Text(tag).tag(String?.some(tag))
+                                }
                             }
                         }
+                        .accessibilityIdentifier("tag-filter")
                     }
-                    .accessibilityIdentifier("tag-filter")
                 }
             }
             // A tag that no note carries any more can't stay selected.

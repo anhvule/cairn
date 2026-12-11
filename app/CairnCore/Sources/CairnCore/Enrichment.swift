@@ -39,7 +39,7 @@ struct Enricher: Sendable {
     /// When the model says a request overflowed anyway, the budget is halved and
     /// the note is started again.
     func enrich(_ text: String, existingTags: [String]) async throws -> NoteEnrichment {
-        let tags = try await offered(existingTags)
+        let tags = try await budget.offeredTags(existingTags)
         let fixed = try await budget.tokenCount(Self.instructions + prompt(for: "", tags: tags))
         // Half the window for the note; the rest for instructions, schema and reply.
         var limit = max(Self.smallestLimit, budget.contextSize / 2 - fixed)
@@ -88,17 +88,5 @@ struct Enricher: Sendable {
     private func prompt(for body: String, tags: [String]) -> String {
         let existing = tags.isEmpty ? "none yet" : tags.joined(separator: ", ")
         return "Existing tags: \(existing)\n\nNote:\n\(body)"
-    }
-
-    /// As many existing tags, most used first, as fit in a sixteenth of the window.
-    private func offered(_ tags: [String]) async throws -> [String] {
-        var offered: [String] = []
-        var used = 0
-        for tag in tags {
-            used += try await budget.tokenCount(tag + ", ")
-            guard used <= budget.contextSize / 16 else { break }
-            offered.append(tag)
-        }
-        return offered
     }
 }

@@ -50,7 +50,7 @@ enum Tags {
 
     /// True when two tags differ only in case, spacing, hyphens or an English
     /// plural ending. Accents count: in many languages they change the word.
-    private static func isSame(_ a: String, _ b: String) -> Bool {
+    static func isSame(_ a: String, _ b: String) -> Bool {
         let (a, b) = (key(a), key(b))
         return a == b || isPlural(a, of: b) || isPlural(b, of: a)
     }
