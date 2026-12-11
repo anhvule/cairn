@@ -33,7 +33,8 @@ TEST_RUNNER_CAIRN_EVALS=1 xcodebuild test -project app/Cairn.xcodeproj -scheme C
 Read the lines that start with `EVAL`: the averages, then every case that lost points and what it got.
 
 ## Consequences
-- Word matching misses a good synonym that isn't listed, so read the failures before believing a drop.
+- On a phone the run launches Cairn itself, which opens the real note store and enriches any note still pending, with whatever prompt is being tried. Run it when no note is waiting.
+- Word matching misses a good synonym that isn't listed, and a short word can match an unrelated one ("over" matches "overview"). Read the outputs before believing a change.
 - The model's output varies between runs. Compare averages of three runs.
 - The summary is not scored.
 - A simulator whose context size reads 0 has no model assets; the run stops and says so.

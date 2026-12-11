@@ -48,7 +48,7 @@ Three runs each, before the Vietnamese meeting case was corrected (it accepted a
 | Summary first, and note first | 0.48 | 0.63 | 0.98 | 0.15 |
 | Kept change, plus "usually two tags" | 0.68 | 0.61 | 0.29 | 1.00 |
 
-### Simulator
+## Numbers (iOS 27.2 simulator, not the phone)
 The simulator runs a different model (context size 4096), and the change did **not** clearly help there: no unrelated tag 0.33 (three runs) → 0.41 (one run), topics covered 0.80 → 0.65. Tune against the phone.
 
 ## Confused me / open questions
