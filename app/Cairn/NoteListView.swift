@@ -1,6 +1,9 @@
 import CairnCore
 import SwiftUI
 
+/// The Ask screen on the navigation stack, which also holds notes.
+private struct AskRoute: Hashable {}
+
 struct NoteListView: View {
     let engine: CairnEngine
 
@@ -9,13 +12,15 @@ struct NoteListView: View {
     @State private var captureError: String?
     /// The tag the list is filtered by, if any.
     @State private var tag: String?
+    @State private var path = NavigationPath()
+    @State private var ask = AskSession()
 
     private var shownNotes: [Note] {
         tag.map(engine.notes(tagged:)) ?? engine.notes
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     TextField("New note", text: $draft)
@@ -54,17 +59,34 @@ struct NoteListView: View {
             .navigationDestination(for: Note.self) { note in
                 NoteDetailView(engine: engine, opened: note)
             }
+            .navigationDestination(for: AskRoute.self) { _ in
+                AskView(engine: engine, session: ask)
+            }
+            // Back on the list means Ask is closed.
+            .onChange(of: path.isEmpty) {
+                if path.isEmpty {
+                    ask.reset()
+                }
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(value: AskRoute()) {
+                        Label("Ask", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                    .accessibilityIdentifier("ask-tab")
+                }
                 if !engine.tags.isEmpty {
-                    Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
-                        Picker("Tag", selection: $tag) {
-                            Text("All notes").tag(String?.none)
-                            ForEach(engine.tags, id: \.self) { tag in
-                                Text(tag).tag(String?.some(tag))
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
+                            Picker("Tag", selection: $tag) {
+                                Text("All notes").tag(String?.none)
+                                ForEach(engine.tags, id: \.self) { tag in
+                                    Text(tag).tag(String?.some(tag))
+                                }
                             }
                         }
+                        .accessibilityIdentifier("tag-filter")
                     }
-                    .accessibilityIdentifier("tag-filter")
                 }
             }
             // A tag that no note carries any more can't stay selected.

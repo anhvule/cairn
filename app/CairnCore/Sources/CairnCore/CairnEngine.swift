@@ -17,6 +17,8 @@ public final class CairnEngine {
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let contextBudget: ContextBudget
     @ObservationIgnored private let model: any LanguageModel
     @ObservationIgnored private let currentAvailability: @MainActor () -> ModelAvailability
     @ObservationIgnored private let enricher: Enricher
@@ -43,6 +45,7 @@ public final class CairnEngine {
     /// - Parameters:
     ///   - storage: where notes are kept. The app uses `.onDisk`.
     ///   - now: the clock used to timestamp captured notes.
+    ///   - calendar: decides what "today" or "last week" mean in a question.
     ///   - model: the language model behind the AI features.
     ///   - availability: reports whether that model can be used.
     ///   - contextBudget: how much fits in one request to that model.
@@ -50,12 +53,15 @@ public final class CairnEngine {
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
+        calendar: Calendar = .autoupdatingCurrent,
         model: any LanguageModel = SystemLanguageModel.default,
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
         contextBudget: ContextBudget = .system,
         retryDelay: Duration = .seconds(30)
     ) throws {
         self.model = model
+        self.calendar = calendar
+        self.contextBudget = contextBudget
         self.currentAvailability = availability
         self.enricher = Enricher(model: model, budget: contextBudget)
         self.retryDelay = retryDelay
@@ -303,6 +309,44 @@ public final class CairnEngine {
             return AsyncThrowingStream { $0.finish(throwing: SummaryError.unavailable(reason)) }
         }
         return summaryStream(of: note.text, using: model)
+    }
+
+    // MARK: - Ask
+
+    /// Streams an answer to a question about the person's notes: each element is
+    /// the whole answer so far. Each question stands alone.
+    ///
+    /// The stream throws a `SummaryError`, whose `askMessage` says what to show;
+    /// it throws `.unavailable` straight away when AI features are off.
+    public func ask(_ question: String) -> AsyncThrowingStream<Answer, any Error> {
+        refreshAvailability()
+        guard availability == .available else {
+            let reason = availability
+            return AsyncThrowingStream { $0.finish(throwing: SummaryError.unavailable(reason)) }
+        }
+        let date = now()
+        let lookup = NoteLookup(notes: notes, now: date, calendar: calendar, budget: contextBudget)
+        let today = DateRange(calendar: calendar, now: date).written(date)
+        let budget = contextBudget
+        let allTags = tags
+        return answerStream(
+            to: question,
+            instructions: {
+                let offered = try await budget.offeredTags(allTags)
+                let tags = offered.isEmpty ? "none yet" : offered.joined(separator: ", ")
+                return """
+                    You answer a person's question about their own private notes. First call \
+                    lookUpNotes to read them. Then answer in a few sentences, using only what \
+                    those notes say, and name the title of each note you used. If they don't \
+                    answer the question, say so. Answer in the language of the question.
+
+                    Today is \(today).
+                    Tags in use: \(tags)
+                    """
+            },
+            lookup: lookup,
+            using: model
+        )
     }
 
     private func reloadNotes() throws {

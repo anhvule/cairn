@@ -16,6 +16,13 @@ public struct Note: Identifiable, Hashable, Sendable {
     public let areTagsEdited: Bool
     public let enrichment: EnrichmentStatus
 
+    /// What to call the note: its title, or the start of its text.
+    public var name: String {
+        if let title { return title }
+        let line = text.prefix { !$0.isNewline }
+        return line.count > 40 ? "\(line.prefix(40))…" : String(line)
+    }
+
     public init(
         id: UUID,
         text: String,
