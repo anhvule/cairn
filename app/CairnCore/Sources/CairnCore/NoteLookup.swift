@@ -90,9 +90,16 @@ actor NoteLookup {
 
         var entries: [String] = []
         var left = 0
-        for note in found where !given.contains(where: { $0.id == note.id }) {
+        for note in found where !isGiven(note) {
+            // Once one note hasn't fitted, don't spend time on the older ones.
+            guard left == 0 else {
+                left += 1
+                continue
+            }
             let entry = try await entry(for: note)
             let tokens = try await budget.tokenCount(entry)
+            // Another lookup may have handed it over while this one was counting.
+            guard !isGiven(note) else { continue }
             // The first note always goes, so a lookup that found something shows it.
             guard given.isEmpty || tokensUsed + tokens <= allowance else {
                 left += 1
@@ -109,6 +116,10 @@ actor NoteLookup {
             entries.append("\(left) more matching notes didn't fit. Say that the answer covers only some notes.")
         }
         return entries.isEmpty ? "Those notes are already above." : entries.joined(separator: "\n\n")
+    }
+
+    private func isGiven(_ note: Note) -> Bool {
+        given.contains { $0.id == note.id }
     }
 
     /// One note as the model reads it. A long one is given as its summary, or cut.
@@ -132,7 +143,9 @@ actor NoteLookup {
 
     /// The subject asked for, or `nil` when the model filled the field with nothing.
     private static func topic(_ tag: String?) -> String? {
-        let trimmed = (tag ?? "").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "#\"")))
+        let quoted = (tag ?? "").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
+        // Only a leading "#" is decoration, as for tags: "C#" keeps its own.
+        let trimmed = String(quoted.drop { $0 == "#" || $0.isWhitespace })
         return ["", "any", "all", "none", "null", "notes"].contains(trimmed.lowercased()) ? nil : trimmed
     }
 
@@ -141,7 +154,12 @@ actor NoteLookup {
     private static func note(_ note: Note, isAbout topic: String) -> Bool {
         if note.tags.contains(where: { Tags.isSame($0, topic) }) { return true }
         let wanted = words(topic)
+        // Symbols are lost when text is cut into words, so "C#" would match any "C".
         guard !wanted.isEmpty else { return false }
+        if topic.contains(where: { "#+".contains($0) }) {
+            return [note.title, note.summary, note.text].compactMap(\.self)
+                .contains { $0.localizedCaseInsensitiveContains(topic) }
+        }
         return [note.title, note.summary, note.text].compactMap(\.self).contains { text in
             let words = words(text)
             guard words.count >= wanted.count else { return false }

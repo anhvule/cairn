@@ -12,6 +12,8 @@ struct ScriptedModel: LanguageModel {
         /// Looks notes up with these arguments (JSON), then answers with
         /// whatever the tool returned, so a test sees the results arrive.
         case lookUp(String)
+        /// Like `lookUp`, with several calls in one turn.
+        case lookUpTogether([String])
         /// Answers without looking anything up.
         case guess(String)
     }
@@ -76,6 +78,16 @@ struct ScriptedModel: LanguageModel {
                 throw error
             case .guess(let text):
                 await channel.send(.response(action: .appendText(text, tokenCount: 1)))
+            case .lookUpTogether(let calls):
+                if let output = Self.toolOutput(in: request) {
+                    await channel.send(.response(action: .appendText("From the notes: \(output)", tokenCount: 1)))
+                } else {
+                    for (index, arguments) in calls.enumerated() {
+                        await channel.send(.toolCalls(entryID: "calls", action: .toolCall(
+                            id: "call-\(index)", name: "lookUpNotes",
+                            action: .appendArguments(arguments, tokenCount: 1))))
+                    }
+                }
             case .lookUp(let arguments):
                 if let output = Self.toolOutput(in: request) {
                     await channel.send(.response(action: .appendText("From the notes: \(output)", tokenCount: 1)))

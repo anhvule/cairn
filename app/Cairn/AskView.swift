@@ -11,6 +11,8 @@ struct AskView: View {
     /// The question being answered. Kept here, not in `.task`, so opening a
     /// note mid-answer neither stops it nor asks again on the way back.
     @State private var asking: Task<Void, Never>?
+    /// False once this screen has been closed, but not while a note is on top of it.
+    @Environment(\.isPresented) private var isPresented
 
     private var canAsk: Bool {
         asking == nil && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -72,7 +74,7 @@ struct AskView: View {
                         Text("Notes Cairn read for this answer")
                     } footer: {
                         if answer.omittedCount > 0 {
-                            Text("\(answer.omittedCount) more matching notes didn't fit.")
+                            Text("^[\(answer.omittedCount) more matching note](inflect: true) didn't fit.")
                         }
                     }
                 }
@@ -80,6 +82,15 @@ struct AskView: View {
         }
         .navigationTitle("Ask")
         .navigationBarTitleDisplayMode(.inline)
+        // A change in availability makes an earlier failure out of date.
+        .onChange(of: engine.availability) {
+            failure = nil
+        }
+        .onDisappear {
+            if !isPresented {
+                asking?.cancel()
+            }
+        }
     }
 
     private func ask() {

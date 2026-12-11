@@ -53,7 +53,7 @@ public final class CairnEngine {
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
-        calendar: Calendar = .current,
+        calendar: Calendar = .autoupdatingCurrent,
         model: any LanguageModel = SystemLanguageModel.default,
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
         contextBudget: ContextBudget = .system,

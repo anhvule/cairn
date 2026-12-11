@@ -32,14 +32,15 @@ struct AskTests {
             ("2026-12-10", "Buy oat milk", ["groceries"]),
         ],
         context: Int = 4096,
-        availability: ModelAvailability = .available
+        availability: ModelAvailability = .available,
+        budget: ContextBudget? = nil
     ) throws -> CairnEngine {
         let clock = Clock()
         let engine = try CairnEngine(
             storage: .inMemory, now: { clock.now }, calendar: Self.calendar, model: model,
             // Off while capturing, so Enrichment leaves the notes as written.
             availability: { clock.now == Self.day("2026-12-11") ? availability : .unavailable },
-            contextBudget: .words(context))
+            contextBudget: budget ?? .words(context))
         for (date, text, tags) in notes {
             clock.now = Self.day(date)
             let note = try engine.capture(text: text)
@@ -158,6 +159,50 @@ struct AskTests {
             _ = try await answers(engine)
         }
         #expect(SummaryError.refused.askMessage.contains("declined to answer"))
+    }
+
+    @Test("Lookups that run together list each note once")
+    func together() async throws {
+        // Slow counting, so the two lookups overlap.
+        let slow = ContextBudget(contextSize: 4096) { text in
+            try await Task.sleep(for: .milliseconds(20))
+            return text.split(whereSeparator: \.isWhitespace).count
+        }
+        let engine = try engine(
+            ScriptedModel(.lookUpTogether(["{}", #"{"period": "thisWeek"}"#])), budget: slow)
+
+        let answer = try #require(try await answers(engine).last)
+
+        #expect(answer.notes.count == 4)
+        #expect(Set(answer.notes.map(\.id)).count == 4)
+        #expect(answer.omittedCount == 0)
+    }
+
+    @Test("A tag that ends in # is looked up whole")
+    func sharpTag() async throws {
+        let engine = try engine(
+            ScriptedModel(.lookUp(##"{"tag": "#C#"}"##)),
+            notes: [("2026-12-09", "Records and pattern matching", ["c#"]), ("2026-12-10", "Vitamin C", [])])
+
+        let answer = try #require(try await answers(engine).last)
+
+        #expect(texts(answer) == ["Records and pattern matching"])
+    }
+
+    @Test("An error inside the tool is reported as what caused it")
+    func toolError() async throws {
+        // Counting fails only for a note being handed over.
+        let failing = ContextBudget(contextSize: 4096) { text in
+            if text.hasPrefix("Note titled") {
+                throw LanguageModelError.guardrailViolation(.init(debugDescription: "scripted"))
+            }
+            return 1
+        }
+        let engine = try engine(ScriptedModel(.lookUp("{}")), budget: failing)
+
+        await #expect(throws: SummaryError.refused) {
+            _ = try await answers(engine)
+        }
     }
 
     @Test("Asking with AI off says why")
