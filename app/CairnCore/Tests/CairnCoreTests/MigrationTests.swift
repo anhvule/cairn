@@ -1,0 +1,35 @@
+@testable import CairnCore
+import Foundation
+import SwiftData
+import Testing
+
+/// Reaches inside CairnCore on purpose: the public API can't write an old store.
+@MainActor
+@Suite("Schema migration")
+struct MigrationTests {
+    @Test("Notes saved by version 1 survive, waiting to be enriched")
+    func v1ToV2() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Cairn.store")
+        let id = UUID()
+        let createdAt = Date(timeIntervalSince1970: 1_800_000_000)
+        do {
+            let schema = Schema(versionedSchema: SchemaV1.self)
+            let container = try ModelContainer(
+                for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(SchemaV1.NoteRecord(id: id, text: "Old note", createdAt: createdAt))
+            try context.save()
+        }
+
+        let engine = try CairnEngine(
+            storage: .file(url),
+            model: ScriptedModel(.text([])),
+            availability: { .appleIntelligenceOff },
+            contextBudget: .words(4096)
+        )
+
+        #expect(engine.notes == [Note(id: id, text: "Old note", createdAt: createdAt)])
+    }
+}

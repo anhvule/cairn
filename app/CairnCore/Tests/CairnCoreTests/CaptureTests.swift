@@ -8,7 +8,7 @@ import Testing
 struct CaptureTests {
     @Test("A captured note is returned with its text and listed")
     func captureSavesAndLists() throws {
-        let engine = try CairnEngine(storage: .inMemory)
+        let engine = try makeEngine()
 
         let note = try engine.capture(text: "Buy milk")
 
@@ -18,7 +18,7 @@ struct CaptureTests {
 
     @Test("Surrounding whitespace and newlines are trimmed")
     func captureTrimsText() throws {
-        let engine = try CairnEngine(storage: .inMemory)
+        let engine = try makeEngine()
 
         let note = try engine.capture(text: "  \n Call Sam about the offsite \n ")
 
@@ -28,7 +28,7 @@ struct CaptureTests {
     @Test("The newest note is first in the list")
     func newestFirst() throws {
         let clock = TestClock()
-        let engine = try CairnEngine(storage: .inMemory, now: clock.next)
+        let engine = try makeEngine(now: clock.next)
 
         let first = try engine.capture(text: "first")
         let second = try engine.capture(text: "second")
@@ -43,14 +43,14 @@ struct CaptureTests {
         let url = temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         do {
-            let engine = try CairnEngine(storage: .file(url))
+            let engine = try makeEngine(.file(url))
             #expect(throws: CaptureError.emptyText) {
                 try engine.capture(text: text)
             }
             #expect(engine.notes.isEmpty)
         }
 
-        let reopened = try CairnEngine(storage: .file(url))
+        let reopened = try makeEngine(.file(url))
 
         #expect(reopened.notes.isEmpty)
     }
@@ -63,12 +63,12 @@ struct CaptureTests {
         let clock = TestClock()
         var saved: [Note] = []
         do {
-            let engine = try CairnEngine(storage: .file(url), now: clock.next)
+            let engine = try makeEngine(.file(url), now: clock.next)
             saved.append(try engine.capture(text: "older"))
             saved.append(try engine.capture(text: "newer"))
         }
 
-        let reopened = try CairnEngine(storage: .file(url))
+        let reopened = try makeEngine(.file(url))
 
         #expect(reopened.notes == saved.reversed())
     }
@@ -86,14 +86,29 @@ struct CaptureTests {
 
         let note: Note
         do {
-            let engine = try CairnEngine()
+            let engine = try makeEngine(.onDisk)
             note = try engine.capture(text: "default store round trip \(UUID().uuidString)")
         }
 
-        let reopened = try CairnEngine()
+        let reopened = try makeEngine(.onDisk)
 
         #expect(reopened.notes.contains(note))
     }
+}
+
+/// An engine that never reaches the system model.
+@MainActor
+private func makeEngine(
+    _ storage: Storage = .inMemory,
+    now: @escaping () -> Date = Date.init
+) throws -> CairnEngine {
+    try CairnEngine(
+        storage: storage,
+        now: now,
+        model: ScriptedModel(.text([])),
+        availability: { .appleIntelligenceOff },
+        contextBudget: .words(4096)
+    )
 }
 
 /// A clock that moves forward one second per call, so ordering is deterministic.

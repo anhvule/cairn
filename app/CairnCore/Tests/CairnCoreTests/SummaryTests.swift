@@ -9,7 +9,9 @@ import os
 @Suite("Summary")
 struct SummaryTests {
     private func engine(_ model: ScriptedModel) throws -> (CairnEngine, Note) {
-        let engine = try CairnEngine(storage: .inMemory, model: model, availability: { .available })
+        let engine = try CairnEngine(
+            storage: .inMemory, model: model, availability: { .available },
+            contextBudget: .words(4096))
         return (engine, try engine.capture(text: "We're overspending on infra"))
     }
 
@@ -53,7 +55,7 @@ struct SummaryTests {
         await #expect(throws: expected) {
             for try await _ in engine.summary(of: note) {}
         }
-        #expect(engine.notes == [note])
+        #expect(engine.notes.map(\.id) == [note.id])
     }
 
     @Test("An empty reply is a failure, not an empty summary")

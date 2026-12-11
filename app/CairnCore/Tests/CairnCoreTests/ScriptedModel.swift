@@ -1,3 +1,5 @@
+import CairnCore
+import Foundation
 import FoundationModels
 
 /// A language model that replays a script instead of running inference
@@ -13,12 +15,30 @@ struct ScriptedModel: LanguageModel {
     /// Runs before each text fragment is sent, so a test can pace the stream.
     let beforeFragment: @Sendable () async -> Void
 
+    /// Answers Enrichment's requests, which `reply` doesn't: its structured
+    /// request and the plain part summaries of a long note.
+    let enrichment: (@Sendable (Request) async throws -> String)?
+
+    struct Request: Sendable {
+        let prompt: String
+        /// True when the reply must be the Enrichment as JSON.
+        let isStructured: Bool
+    }
+
     init(_ reply: Reply, beforeFragment: @escaping @Sendable () async -> Void = {}) {
         self.reply = reply
         self.beforeFragment = beforeFragment
+        self.enrichment = nil
     }
 
-    var capabilities: LanguageModelCapabilities { .init([]) }
+    /// A model for Enrichment tests: every request goes to `enrichment`.
+    init(enrichment: @escaping @Sendable (Request) async throws -> String) {
+        self.reply = .text([])
+        self.beforeFragment = {}
+        self.enrichment = enrichment
+    }
+
+    var capabilities: LanguageModelCapabilities { .init([.guidedGeneration]) }
     var executorConfiguration: Executor.Configuration { .init() }
 
     struct Executor: LanguageModelExecutor {
@@ -32,6 +52,14 @@ struct ScriptedModel: LanguageModel {
             model: ScriptedModel,
             streamingInto channel: LanguageModelExecutorGenerationChannel
         ) async throws {
+            let isStructured = request.schema != nil
+            if model.enrichment != nil || isStructured {
+                let text = try await model.enrichment?(
+                    Request(prompt: Self.lastPrompt(in: request), isStructured: isStructured)
+                ) ?? enrichmentJSON()
+                await channel.send(.response(action: .appendText(text, tokenCount: 1)))
+                return
+            }
             switch model.reply {
             case .text(let fragments):
                 for fragment in fragments {
@@ -43,5 +71,29 @@ struct ScriptedModel: LanguageModel {
                 throw error
             }
         }
+
+        private static func lastPrompt(in request: LanguageModelExecutorGenerationRequest) -> String {
+            for entry in request.transcript.reversed() {
+                if case .prompt(let prompt) = entry {
+                    return prompt.segments.compactMap { segment in
+                        if case .text(let text) = segment { text.content } else { nil }
+                    }.joined()
+                }
+            }
+            return ""
+        }
+    }
+}
+
+/// A structured reply, as the model would send it.
+func enrichmentJSON(title: String = "A title", tags: [String] = [], summary: String = "A summary.") -> String {
+    let data = try! JSONSerialization.data(withJSONObject: ["title": title, "tags": tags, "summary": summary])
+    return String(decoding: data, as: UTF8.self)
+}
+
+/// A context budget that counts words, so a test can force trimming with small numbers.
+extension ContextBudget {
+    static func words(_ contextSize: Int) -> ContextBudget {
+        ContextBudget(contextSize: contextSize) { $0.split(whereSeparator: \.isWhitespace).count }
     }
 }
