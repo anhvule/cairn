@@ -5,18 +5,7 @@ import SwiftUI
 struct AskView: View {
     let engine: CairnEngine
 
-    @State private var question = ""
-    @State private var answer: Answer?
-    @State private var failure: String?
-    /// The question being answered. Kept here, not in `.task`, so opening a
-    /// note mid-answer neither stops it nor asks again on the way back.
-    @State private var asking: Task<Void, Never>?
-    /// False once this screen has been closed, but not while a note is on top of it.
-    @Environment(\.isPresented) private var isPresented
-
-    private var canAsk: Bool {
-        asking == nil && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    @Bindable var session: AskSession
 
     var body: some View {
         List {
@@ -26,18 +15,18 @@ struct AskView: View {
                 }
             }
             Section {
-                TextField("What did I note this week?", text: $question, axis: .vertical)
+                TextField("What did I note this week?", text: $session.question, axis: .vertical)
                     .submitLabel(.send)
-                    .onChange(of: question) {
+                    .onChange(of: session.question) {
                         // A field that grows with its text gets a newline, not a submit.
-                        if question.contains("\n") {
-                            question = question.replacing("\n", with: " ")
+                        if session.question.contains("\n") {
+                            session.question = session.question.replacing("\n", with: " ")
                             ask()
                         }
                     }
                     .accessibilityIdentifier("ask-field")
                 Button(action: ask) {
-                    if asking != nil {
+                    if session.isAnswering {
                         HStack(spacing: 8) {
                             ProgressView()
                             Text("Answering…")
@@ -46,17 +35,17 @@ struct AskView: View {
                         Text("Ask")
                     }
                 }
-                .disabled(!canAsk || engine.availability != .available)
+                .disabled(!session.canAsk || engine.availability != .available)
                 .accessibilityIdentifier("ask-button")
             }
-            if let failure {
+            if let failure = session.failure {
                 Section {
                     Text(failure)
                         .foregroundStyle(.red)
                         .accessibilityIdentifier("ask-error")
                 }
             }
-            if let answer {
+            if let answer = session.answer {
                 Section("Answer") {
                     Text(answer.text)
                         .textSelection(.enabled)
@@ -84,30 +73,11 @@ struct AskView: View {
         .navigationBarTitleDisplayMode(.inline)
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
-            failure = nil
-        }
-        .onDisappear {
-            if !isPresented {
-                asking?.cancel()
-            }
+            session.failure = nil
         }
     }
 
     private func ask() {
-        guard canAsk, engine.availability == .available else { return }
-        answer = nil
-        failure = nil
-        let asked = question
-        asking = Task {
-            defer { asking = nil }
-            do {
-                for try await soFar in engine.ask(asked) {
-                    answer = soFar
-                }
-            } catch {
-                answer = nil
-                failure = ((error as? SummaryError) ?? .failed).askMessage
-            }
-        }
+        session.ask(engine)
     }
 }

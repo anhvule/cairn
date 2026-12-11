@@ -35,6 +35,8 @@ struct NoteLookupTool: Tool {
 actor NoteLookup {
     /// Lookups after this many are refused, so a model can't keep asking forever.
     private static let callLimit = 4
+    /// After this many notes that didn't fit, a lookup stops trying older ones.
+    private static let missLimit = 3
 
     private let notes: [Note]
     private let now: Date
@@ -91,8 +93,8 @@ actor NoteLookup {
         var entries: [String] = []
         var left = 0
         for note in found where !isGiven(note) {
-            // Once one note hasn't fitted, don't spend time on the older ones.
-            guard left == 0 else {
+            // A shorter, older note may still fit, but don't count every one.
+            guard left < Self.missLimit else {
                 left += 1
                 continue
             }
@@ -154,12 +156,7 @@ actor NoteLookup {
     private static func note(_ note: Note, isAbout topic: String) -> Bool {
         if note.tags.contains(where: { Tags.isSame($0, topic) }) { return true }
         let wanted = words(topic)
-        // Symbols are lost when text is cut into words, so "C#" would match any "C".
         guard !wanted.isEmpty else { return false }
-        if topic.contains(where: { "#+".contains($0) }) {
-            return [note.title, note.summary, note.text].compactMap(\.self)
-                .contains { $0.localizedCaseInsensitiveContains(topic) }
-        }
         return [note.title, note.summary, note.text].compactMap(\.self).contains { text in
             let words = words(text)
             guard words.count >= wanted.count else { return false }
@@ -170,6 +167,10 @@ actor NoteLookup {
     }
 
     private static func words(_ text: String) -> [String] {
+        // Cutting at word boundaries drops symbols, which would turn "C#" into "C".
+        if text.contains(where: { "#+".contains($0) }) {
+            return text.split { !($0.isLetter || $0.isNumber || "#+".contains($0)) }.map(String.init)
+        }
         var words: [String] = []
         text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { word, _, _, _ in
             if let word { words.append(word) }

@@ -189,6 +189,32 @@ struct AskTests {
         #expect(texts(answer) == ["Records and pattern matching"])
     }
 
+    @Test("A symbol subject matches whole words only")
+    func symbolWords() async throws {
+        let engine = try engine(
+            ScriptedModel(.lookUp(##"{"tag": "C#"}"##)),
+            notes: [("2026-12-09", "Learning C#.", []), ("2026-12-10", "Invoice doc#42 for C++", [])])
+
+        let answer = try #require(try await answers(engine).last)
+
+        #expect(texts(answer) == ["Learning C#."])
+    }
+
+    @Test("A long note that doesn't fit doesn't hide a shorter, older one")
+    func skipsOnlyWhatDoesNotFit() async throws {
+        let long = "Big " + String(repeating: "word ", count: 25)
+        let engine = try engine(
+            ScriptedModel(.lookUp("{}")),
+            notes: [("2026-12-07", "Tiny", []), ("2026-12-08", long, []),
+                    ("2026-12-09", long, []), ("2026-12-10", long, [])],
+            context: 270)
+
+        let answer = try #require(try await answers(engine).last)
+
+        #expect(answer.notes.last?.text == "Tiny")
+        #expect(answer.omittedCount > 0)
+    }
+
     @Test("An error inside the tool is reported as what caused it")
     func toolError() async throws {
         // Counting fails only for a note being handed over.
