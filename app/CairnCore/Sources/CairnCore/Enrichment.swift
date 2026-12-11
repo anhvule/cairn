@@ -33,7 +33,8 @@ struct Enricher: Sendable {
         in at most three sentences, in the note's own language. Use only what the part says.
         """
 
-    /// The note's Enrichment. A note that doesn't fit is summarized part by part
+    /// The note's Enrichment, its tags spelled like `existingTags` where they
+    /// match. A note that doesn't fit is summarized part by part
     /// and enriched from those summaries, so none of it is left out.
     ///
     /// When the model says a request overflowed anyway, the budget is halved and
@@ -45,7 +46,10 @@ struct Enricher: Sendable {
         var limit = max(Self.smallestLimit, budget.contextSize / 2 - fixed)
         while true {
             do {
-                return try await enrich(text, tags: tags, limit: limit)
+                var result = try await enrich(text, tags: tags, limit: limit)
+                // Against every existing tag, not only those the prompt had room for.
+                result.tags = Tags.reconcile(result.tags, with: existingTags)
+                return result
             } catch LanguageModelError.contextSizeExceeded(let overflow) {
                 guard limit / 2 >= Self.smallestLimit else {
                     throw LanguageModelError.contextSizeExceeded(overflow)

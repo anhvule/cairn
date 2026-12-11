@@ -103,6 +103,27 @@ struct EnrichmentTests {
         #expect(second.contains("budget") && second.contains("company offsite"))
     }
 
+    @Test("A tag too far down the list to be offered is still reused")
+    func reusesUnofferedTags() async throws {
+        let replies = OSAllocatedUnfairLock(initialState: [["alpha", "budget"], ["Budgets"]])
+        let prompts = OSAllocatedUnfairLock(initialState: [String]())
+        // A window of 32 words leaves room to offer only two tags.
+        let engine = try engine(ScriptedModel(enrichment: { request in
+            prompts.withLock { $0.append(request.prompt) }
+            return enrichmentJSON(tags: replies.withLock { $0.removeFirst() })
+        }), contextSize: 32)
+        try engine.capture(text: "first")
+        await engine.enrichPending()
+        let first = try #require(engine.notes.first?.id)
+        try engine.setTags(["alpha", "beta", "budget"], of: first)
+
+        try engine.capture(text: "second")
+        await engine.enrichPending()
+
+        #expect(prompts.withLock { $0.last }?.contains("budget") == false)
+        #expect(engine.notes.first?.tags == ["budget"])
+    }
+
     @Test("Words that only look alike stay separate tags")
     func keepsDifferentTags() async throws {
         let replies = OSAllocatedUnfairLock(initialState: [["new", "car", "plan"], ["news", "care", "planet"]])
