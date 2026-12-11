@@ -156,7 +156,7 @@ extension EnrichmentCase {
             "Họp với khách hàng sáng thứ Năm. Họ muốn có bản demo trước cuối tháng và hỏi về chi phí bảo trì hằng năm.",
             existing: ["budget", "recipes"],
             title: "Họp khách hàng về bản demo",
-            titleWords: [["khách", "demo", "họp"]],
+            titleWords: [["khách", "họp", "chi phí"]],
             topics: [["khách", "họp", "client", "customer", "meeting"], ["demo", "chi phí", "bảo trì", "cost", "maintenance"]],
             alsoFine: ["budget", "dự án"]),
         make(
