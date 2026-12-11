@@ -37,10 +37,19 @@ private enum Launch {
     @MainActor
     private static func openEngine() throws -> CairnEngine {
         #if DEBUG
-        return try CairnEngine(
+        // Hosting a test run must never open, or migrate, the person's notes.
+        let isTestHost = NSClassFromString("XCTestCase") != nil
+        let engine = try CairnEngine(
+            storage: isTestHost ? .inMemory : .onDisk,
             availability: DebugAvailability.provider() ?? { .system },
             contextBudget: DebugAvailability.contextBudget()
         )
+        // To get a voice note onto a simulator without the file picker:
+        //     -cairn-import-audio <path>
+        if let path = UserDefaults.standard.string(forKey: "cairn-import-audio") {
+            try engine.capture(audio: URL(filePath: path))
+        }
+        return engine
         #else
         return try CairnEngine()
         #endif

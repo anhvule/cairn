@@ -1,5 +1,6 @@
 import CairnCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct NoteListView: View {
     let engine: CairnEngine
@@ -7,6 +8,8 @@ struct NoteListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
     @State private var captureError: String?
+    @State private var isRecording = false
+    @State private var isImporting = false
     /// The tag the list is filtered by, if any.
     @State private var tag: String?
 
@@ -22,6 +25,14 @@ struct NoteListView: View {
                         .submitLabel(.done)
                         .onSubmit(capture)
                         .accessibilityIdentifier("capture-field")
+                    Button("Record a voice note", systemImage: "mic") {
+                        isRecording = true
+                    }
+                    .accessibilityIdentifier("record-button")
+                    Button("Import audio", systemImage: "square.and.arrow.down") {
+                        isImporting = true
+                    }
+                    .accessibilityIdentifier("import-button")
                     if let captureError {
                         Text(captureError)
                             .font(.footnote)
@@ -74,6 +85,13 @@ struct NoteListView: View {
                 }
             }
         }
+        .sheet(isPresented: $isRecording) {
+            // The new note has no tags yet; a filter would hide it.
+            RecordView(engine: engine) { tag = nil }
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio]) { result in
+            importAudio(result)
+        }
         // On the stack, so it keeps running while a note is open.
         .task { await engine.monitorAvailability() }
         .onChange(of: scenePhase) {
@@ -81,6 +99,22 @@ struct NoteListView: View {
             if scenePhase == .active {
                 engine.refreshAvailability()
             }
+        }
+    }
+
+    private func importAudio(_ result: Result<URL, any Error>) {
+        do {
+            let url = try result.get()
+            // Files outside the app's container can only be read inside this scope.
+            let isScoped = url.startAccessingSecurityScopedResource()
+            defer {
+                if isScoped { url.stopAccessingSecurityScopedResource() }
+            }
+            try engine.capture(audio: url)
+            captureError = nil
+            tag = nil
+        } catch {
+            captureError = "Couldn't import that file: \(error.localizedDescription)"
         }
     }
 
@@ -108,8 +142,12 @@ private struct NoteRow: View {
                 Text(title)
                     .font(.headline)
             }
-            Text(note.text)
-                .lineLimit(2)
+            if let status = note.transcription, note.text.isEmpty {
+                TranscriptionStatusView(status: status)
+            } else {
+                Text(note.text)
+                    .lineLimit(2)
+            }
             if let summary = note.summary {
                 Text(summary)
                     .font(.subheadline)
@@ -121,11 +159,20 @@ private struct NoteRow: View {
                     .foregroundStyle(.tint)
             }
             HStack {
+                if note.audioURL != nil {
+                    Image(systemName: "waveform")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Voice note")
+                }
                 Text(note.createdAt, format: .dateTime.day().month().hour().minute())
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                EnrichmentStatusView(status: note.enrichment)
+                // A note without words has nothing to enrich.
+                if !note.text.isEmpty {
+                    EnrichmentStatusView(status: note.enrichment)
+                }
             }
         }
         .accessibilityElement(children: .combine)
