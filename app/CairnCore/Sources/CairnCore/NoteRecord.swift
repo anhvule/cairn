@@ -49,17 +49,54 @@ enum SchemaV2: VersionedSchema {
     }
 }
 
-typealias NoteRecord = SchemaV2.NoteRecord
+/// Version 3 adds voice notes. Notes from version 2 migrate unchanged, as
+/// notes without audio.
+enum SchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+    static var models: [any PersistentModel.Type] { [NoteRecord.self] }
+
+    @Model
+    final class NoteRecord {
+        @Attribute(.unique) var id: UUID
+        var text: String
+        var createdAt: Date
+        var title: String?
+        var summary: String?
+        var tags: [String] = []
+        var titleEdited: Bool = false
+        var tagsEdited: Bool = false
+        var summaryEdited: Bool = false
+        /// An `EnrichmentStatus` raw value.
+        var status: String = "pending"
+        /// The audio's name in the store's audio directory. Not a full path:
+        /// the app's container moves between installs.
+        var audioFile: String?
+        /// A `TranscriptionStatus` raw value.
+        var transcriptionStatus: String?
+        var textEdited: Bool = false
+
+        init(id: UUID, text: String, createdAt: Date) {
+            self.id = id
+            self.text = text
+            self.createdAt = createdAt
+        }
+    }
+}
+
+typealias NoteRecord = SchemaV3.NoteRecord
 
 enum CairnMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+        [
+            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+        ]
     }
 }
 
 extension Note {
-    init(_ record: NoteRecord) {
+    init(_ record: NoteRecord, audioDirectory: URL) {
         self.init(
             id: record.id,
             text: record.text,
@@ -70,7 +107,12 @@ extension Note {
             isTitleEdited: record.titleEdited,
             isSummaryEdited: record.summaryEdited,
             areTagsEdited: record.tagsEdited,
-            enrichment: EnrichmentStatus(rawValue: record.status) ?? .pending
+            enrichment: EnrichmentStatus(rawValue: record.status) ?? .pending,
+            audioURL: record.audioFile.map {
+                audioDirectory.appending(path: $0, directoryHint: .notDirectory)
+            },
+            transcription: record.transcriptionStatus.flatMap(TranscriptionStatus.init),
+            isTextEdited: record.textEdited
         )
     }
 }
