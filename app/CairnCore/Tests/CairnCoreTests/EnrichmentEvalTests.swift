@@ -7,26 +7,6 @@ import os
 
 @Suite("Enrichment evals")
 struct EnrichmentEvalTests {
-    /// Set by `TEST_RUNNER_CAIRN_EVALS=1 xcodebuild test …`.
-    private static var isRequested: Bool {
-        ProcessInfo.processInfo.environment["CAIRN_EVALS"] == "1"
-    }
-
-    /// The real run. It checks that every case was scored, not how well: read
-    /// the `EVAL` lines. Decision 0006 says how to run it.
-    @Test("The system model over the sample notes", .enabled(if: Self.isRequested), .timeLimit(.minutes(15)))
-    func systemModel() async throws {
-        try #require(SystemLanguageModel.default.availability == .available)
-        let evaluation = EnrichmentEvaluation(backend: .system, cases: EnrichmentCase.all)
-
-        let result = try await evaluation.run()
-
-        print(evaluation.report(result))
-        #expect(result.errors.inferenceFailureCount == 0)
-        #expect(result.errors.evaluatorFailureCount == 0)
-        #expect(evaluation.produced.withLock { $0.count } == EnrichmentCase.all.count)
-    }
-
     @Test("There are twenty distinct cases, each with an expected title and tags")
     func dataset() {
         let cases = EnrichmentCase.all

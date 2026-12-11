@@ -174,7 +174,7 @@ struct EnrichmentEvaluation: Evaluation {
         var lines = ["backend \(backend.name), context \(backend.budget.contextSize), \(cases.count) cases"]
         for metric in EnrichmentScore.all {
             let mean = result.aggregateValue(.mean(of: metric))
-            lines.append("mean \(metric) \(String(format: "%.3f", mean))")
+            lines.append("mean \(metric.name) \(String(format: "%.3f", mean))")
         }
         for sample in cases {
             guard let filing = filings[sample.input.name] else {
@@ -183,7 +183,7 @@ struct EnrichmentEvaluation: Evaluation {
             }
             let lost = EnrichmentScore.values(filing, for: sample).filter { $0.1 < 1 }
             guard !lost.isEmpty else { continue }
-            let scores = lost.map { "\($0.0) \(String(format: "%.2f", $0.1))" }.joined(separator: ", ")
+            let scores = lost.map { "\($0.0.name) \(String(format: "%.2f", $0.1))" }.joined(separator: ", ")
             let failure = filing.failure.map { " failure=\($0)" } ?? ""
             lines.append("case \(sample.input.name): \(scores) | \(filing.title) | \(filing.tags)\(failure)")
         }
