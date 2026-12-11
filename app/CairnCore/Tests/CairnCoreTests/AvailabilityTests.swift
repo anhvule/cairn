@@ -14,7 +14,8 @@ struct AvailabilityTests {
         let engine = try CairnEngine(
             storage: .inMemory,
             model: ScriptedModel(.text(["unused"])),
-            availability: { state }
+            availability: { state },
+            contextBudget: .words(4096)
         )
 
         let note = try engine.capture(text: "Buy milk")
@@ -29,7 +30,8 @@ struct AvailabilityTests {
         let engine = try CairnEngine(
             storage: .inMemory,
             model: ScriptedModel(.text(["must not be generated"])),
-            availability: { state }
+            availability: { state },
+            contextBudget: .words(4096)
         )
         let note = try engine.capture(text: "Buy milk")
 
@@ -62,7 +64,8 @@ struct AvailabilityTests {
         let engine = try CairnEngine(
             storage: .inMemory,
             model: ScriptedModel(.text(["A summary."])),
-            availability: { model.value }
+            availability: { model.value },
+            contextBudget: .words(4096)
         )
         let note = try engine.capture(text: "Buy milk")
         let monitor = Task { await engine.monitorAvailability(every: .milliseconds(5)) }
@@ -82,7 +85,12 @@ struct AvailabilityTests {
     @Test("A change in availability is observable, so views update")
     func changeIsObserved() async throws {
         let model = SwitchableAvailability(.appleIntelligenceOff)
-        let engine = try CairnEngine(storage: .inMemory, availability: { model.value })
+        let engine = try CairnEngine(
+            storage: .inMemory,
+            model: ScriptedModel(.text([])),
+            availability: { model.value },
+            contextBudget: .words(4096)
+        )
 
         await confirmation { changed in
             withObservationTracking {

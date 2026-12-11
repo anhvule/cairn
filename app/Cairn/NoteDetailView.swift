@@ -1,10 +1,15 @@
 import CairnCore
 import SwiftUI
 
-/// One note, with a summary on request.
+/// One note: its text, its Enrichment, and a live summary on request.
 struct NoteDetailView: View {
     let engine: CairnEngine
-    let note: Note
+    /// The note as it was opened; `note` follows later changes.
+    let opened: Note
+
+    private var note: Note {
+        engine.notes.first { $0.id == opened.id } ?? opened
+    }
 
     /// Counts requests; each new value starts a summary, and leaving cancels it.
     @State private var request = 0
@@ -18,7 +23,8 @@ struct NoteDetailView: View {
                 Text(note.text)
                     .textSelection(.enabled)
             }
-            Section("Summary") {
+            NoteFieldsView(engine: engine, note: note)
+            Section("Live summary") {
                 if !summary.isEmpty {
                     Text(summary)
                         .textSelection(.enabled)
@@ -51,7 +57,7 @@ struct NoteDetailView: View {
                 }
             }
         }
-        .navigationTitle("Note")
+        .navigationTitle(note.title ?? "Note")
         .navigationBarTitleDisplayMode(.inline)
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
