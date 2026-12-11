@@ -25,12 +25,12 @@ public final class CairnEngine {
     @ObservationIgnored private var enrichmentRun: Task<Void, Never>?
     /// When a run that left notes pending may be tried again unprompted.
     @ObservationIgnored private var retryAt: ContinuousClock.Instant?
-    /// How often each note has met a busy model.
-    @ObservationIgnored private var busyAttempts: [Note.ID: Int] = [:]
+    /// How often each note has met an error that may pass by itself.
+    @ObservationIgnored private var attempts: [Note.ID: Int] = [:]
 
-    /// A note that meets a busy model this often is marked failed, so it can't
+    /// A note that meets such an error this often is marked failed, so it can't
     /// hold up the notes behind it.
-    private static let busyLimit = 3
+    private static let attemptLimit = 3
 
     /// Where `Storage.onDisk` keeps the store: Application Support/Cairn/Cairn.store.
     public nonisolated static var defaultStoreURL: URL {
@@ -151,7 +151,7 @@ public final class CairnEngine {
     /// person has edited stay as they are. While the model is busy, it waits its
     /// turn like any other pending note.
     public func retryEnrichment(of id: Note.ID) throws {
-        busyAttempts[id] = nil
+        attempts[id] = nil
         try update(id) { $0.status = EnrichmentStatus.pending.rawValue }
         scheduleEnrichment()
     }
@@ -227,19 +227,21 @@ public final class CairnEngine {
                 }
                 record.status = EnrichmentStatus.done.rawValue
             }
-            busyAttempts[note.id] = nil
+            attempts[note.id] = nil
             return true
         } catch {
             switch SummaryError(error) {
             case .unavailable:
                 return stopAndRetryLater()
-            case .busy:
-                busyAttempts[note.id, default: 0] += 1
-                guard busyAttempts[note.id, default: 0] >= Self.busyLimit else {
+            // An unrecognised error can be a one-off, such as the model's first
+            // request failing while its parts load, so it gets the same tries.
+            case .busy, .failed:
+                attempts[note.id, default: 0] += 1
+                guard attempts[note.id, default: 0] >= Self.attemptLimit else {
                     return stopAndRetryLater()
                 }
                 return markFailed(note.id)
-            case .tooLong, .refused, .unsupportedLanguage, .failed:
+            case .tooLong, .refused, .unsupportedLanguage:
                 return markFailed(note.id)
             }
         }

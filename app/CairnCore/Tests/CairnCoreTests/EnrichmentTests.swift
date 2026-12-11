@@ -198,8 +198,8 @@ struct EnrichmentTests {
         #expect(engine.notes.map(\.enrichment) == [.done])
     }
 
-    @Test("A model that is busy or still loading leaves the note pending, and the monitor retries it",
-          arguments: [Failure.rateLimited, .timeout, .assetsGone])
+    @Test("An error that may pass leaves the note pending, and the monitor retries it",
+          arguments: [Failure.rateLimited, .timeout, .assetsGone, .unknown])
     func retriesLater(failure: Failure) async throws {
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let engine = try engine(ScriptedModel(enrichment: { _ in
@@ -266,7 +266,7 @@ struct EnrichmentTests {
     }
 
     @Test("A note the model can't handle is marked failed, and can be retried",
-          arguments: [Failure.guardrail, .refusal, .unsupportedLanguage, .unknown])
+          arguments: [Failure.guardrail, .refusal, .unsupportedLanguage])
     func fails(failure: Failure) async throws {
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let engine = try engine(ScriptedModel(enrichment: { _ in
@@ -281,6 +281,18 @@ struct EnrichmentTests {
         await engine.enrichPending()
 
         #expect(engine.notes.map(\.enrichment) == [.done])
+    }
+
+    @Test("An error that never passes ends as failed")
+    func unknownErrorLimit() async throws {
+        let engine = try engine(ScriptedModel(enrichment: { _ in throw Failure.unknown.error }))
+        try engine.capture(text: "first")
+
+        for _ in 1...3 {
+            await engine.enrichPending()
+        }
+
+        #expect(engine.notes.map(\.enrichment) == [.failed])
     }
 
     @Test("A note longer than the context is summarized in parts that cover all of it")
