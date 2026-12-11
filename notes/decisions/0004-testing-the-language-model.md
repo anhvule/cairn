@@ -24,4 +24,5 @@ These are values, not a backend protocol.
 - The fake alone can't express "unavailable"; the availability value does.
 - Each new backend (MLX in week 6) must supply its own availability and context budget.
 - Streamed snapshots lag the executor and can repeat, so tests check the final text and that partial text is a prefix of it, not an exact sequence. A partial snapshot is only likely on a long, paced reply, and a fake that pauses until one arrives can hang.
-- Not checked yet: tool calls through the fake, and whether the lag is the same on a device.
+- Tool calls work through the fake ([#7](https://github.com/anhvule/cairn/issues/7)): it declares `.toolCalling`, sends a call, and on the next turn reads the tool output from the transcript.
+- Not checked yet: whether the lag is the same on a device.
