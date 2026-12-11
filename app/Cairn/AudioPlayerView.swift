@@ -35,6 +35,8 @@ final class Playback {
         }
         failure = nil
         isPlaying = true
+        // Not a view's task: the player carries on while its row is scrolled away.
+        Task { await follow() }
     }
 
     func pause() {
@@ -46,8 +48,8 @@ final class Playback {
 
     /// Follows the player until it stops, by itself at the end or because
     /// something else needed the speaker.
-    func follow() async {
-        while isPlaying, !Task.isCancelled {
+    private func follow() async {
+        while isPlaying {
             position = player?.currentTime ?? 0
             if player?.isPlaying != true {
                 isPlaying = false
@@ -87,7 +89,6 @@ struct AudioPlayerView: View {
             }
         }
         .task { playback.load(url) }
-        .task(id: playback.isPlaying) { await playback.follow() }
         if let failure = playback.failure {
             Text(failure)
                 .font(.footnote)
