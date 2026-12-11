@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import Observation
 import SwiftData
 
@@ -10,9 +11,14 @@ public final class CairnEngine {
     /// Every note, newest first.
     public private(set) var notes: [Note] = []
 
+    /// Whether AI features can run. Capture and `notes` never depend on it.
+    public private(set) var availability: ModelAvailability
+
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let model: any LanguageModel
+    @ObservationIgnored private let currentAvailability: @MainActor () -> ModelAvailability
 
     /// Where `Storage.onDisk` keeps the store: Application Support/Cairn/Cairn.store.
     public nonisolated static var defaultStoreURL: URL {
@@ -25,7 +31,17 @@ public final class CairnEngine {
     /// - Parameters:
     ///   - storage: where notes are kept. The app uses `.onDisk`.
     ///   - now: the clock used to timestamp captured notes.
-    public init(storage: Storage = .onDisk, now: @escaping () -> Date = Date.init) throws {
+    ///   - model: the language model behind the AI features.
+    ///   - availability: reports whether that model can be used.
+    public init(
+        storage: Storage = .onDisk,
+        now: @escaping () -> Date = Date.init,
+        model: any LanguageModel = SystemLanguageModel.default,
+        availability: @escaping @MainActor () -> ModelAvailability = { .system }
+    ) throws {
+        self.model = model
+        self.currentAvailability = availability
+        self.availability = availability()
         let schema = Schema(versionedSchema: SchemaV1.self)
         let configuration: ModelConfiguration
         switch storage {
@@ -73,6 +89,38 @@ public final class CairnEngine {
             notes.insert(note, at: 0)
         }
         return note
+    }
+
+    /// Reads the model's availability again.
+    public func refreshAvailability() {
+        let latest = currentAvailability()
+        // Assigning an equal value would still redraw every observer.
+        if latest != availability {
+            availability = latest
+        }
+    }
+
+    /// Keeps `availability` current until the surrounding task is cancelled, so
+    /// AI features turn on (or off) without a relaunch.
+    public func monitorAvailability(every interval: Duration = .seconds(2)) async {
+        while !Task.isCancelled {
+            refreshAvailability()
+            try? await Task.sleep(for: interval)
+        }
+    }
+
+    /// Streams a summary of `note`: each element is the whole summary so far.
+    /// The summary is not saved.
+    ///
+    /// The stream throws a `SummaryError`; it throws `.unavailable` straight
+    /// away when AI features are off.
+    public func summary(of note: Note) -> AsyncThrowingStream<String, any Error> {
+        refreshAvailability()
+        guard availability == .available else {
+            let reason = availability
+            return AsyncThrowingStream { $0.finish(throwing: SummaryError.unavailable(reason)) }
+        }
+        return summaryStream(of: note.text, using: model)
     }
 
     private func reloadNotes() throws {
