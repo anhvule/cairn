@@ -81,10 +81,12 @@ struct RecordView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("live-unavailable")
         }
-        Text(recording.transcript.isEmpty ? "Listening…" : recording.transcript)
-            .font(.title3)
-            .foregroundStyle(recording.transcript.isEmpty ? .secondary : .primary)
-            .accessibilityIdentifier("live-transcript")
+        if !recording.transcript.isEmpty || recording.transcriptionFailure == nil {
+            Text(recording.transcript.isEmpty ? "Listening…" : recording.transcript)
+                .font(.title3)
+                .foregroundStyle(recording.transcript.isEmpty ? .secondary : .primary)
+                .accessibilityIdentifier("live-transcript")
+        }
     }
 
     private func start() async {
