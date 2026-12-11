@@ -16,48 +16,27 @@ struct NoteDetailView: View {
     @State private var isSummarizing = false
     @State private var summary = ""
     @State private var failure: String?
+    @State private var saveError: String?
 
     var body: some View {
         List {
-            Section {
-                Text(note.text)
-                    .textSelection(.enabled)
+            if let audio = note.audioURL {
+                Section("Recording") {
+                    AudioPlayerView(url: audio)
+                }
+                transcript
+            } else {
+                Section {
+                    Text(note.text)
+                        .textSelection(.enabled)
+                }
             }
             NoteFieldsView(engine: engine, note: note)
-            Section("Live summary") {
-                if !summary.isEmpty {
-                    Text(summary)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("summary-text")
-                }
-                if let notice = engine.availability.notice {
-                    AvailabilityNoticeView(notice: notice)
-                } else {
-                    if let failure {
-                        Text(failure)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("summary-error")
-                    }
-                    Button {
-                        isSummarizing = true
-                        request += 1
-                    } label: {
-                        if isSummarizing {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("Summarizing…")
-                            }
-                        } else {
-                            Text(summary.isEmpty ? "Summarize" : "Summarize again")
-                        }
-                    }
-                    .disabled(isSummarizing)
-                    .accessibilityIdentifier("summarize-button")
-                }
+            if !note.text.isEmpty {
+                liveSummary
             }
         }
-        .navigationTitle(note.title ?? "Note")
+        .navigationTitle(note.title ?? (note.audioURL == nil ? "Note" : "Voice note"))
         .navigationBarTitleDisplayMode(.inline)
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
@@ -66,6 +45,76 @@ struct NoteDetailView: View {
         .task(id: request) {
             guard request > 0 else { return }
             await summarize()
+        }
+    }
+
+    private var transcript: some View {
+        Section("Transcript") {
+            if let status = note.transcription, status != .done {
+                TranscriptionStatusView(status: status)
+            }
+            EditableText(
+                prompt: note.transcription == .pending ? "Or type it yourself" : "No transcript",
+                value: note.text,
+                identifier: "transcript-field"
+            ) { text in
+                save { try engine.setText(text, of: note.id) }
+            }
+            if note.transcription?.canRetry == true, !note.isTextEdited {
+                Button("Transcribe again") {
+                    save { try engine.retryTranscription(of: note.id) }
+                }
+                .accessibilityIdentifier("transcribe-button")
+            }
+            if let saveError {
+                Text(saveError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var liveSummary: some View {
+        Section("Live summary") {
+            if !summary.isEmpty {
+                Text(summary)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("summary-text")
+            }
+            if let notice = engine.availability.notice {
+                AvailabilityNoticeView(notice: notice)
+            } else {
+                if let failure {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("summary-error")
+                }
+                Button {
+                    isSummarizing = true
+                    request += 1
+                } label: {
+                    if isSummarizing {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Summarizing…")
+                        }
+                    } else {
+                        Text(summary.isEmpty ? "Summarize" : "Summarize again")
+                    }
+                }
+                .disabled(isSummarizing)
+                .accessibilityIdentifier("summarize-button")
+            }
+        }
+    }
+
+    private func save(_ change: () throws -> Void) {
+        do {
+            try change()
+            saveError = nil
+        } catch {
+            saveError = "Couldn't save: \(error.localizedDescription)"
         }
     }
 
