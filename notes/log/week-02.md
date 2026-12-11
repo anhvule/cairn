@@ -40,7 +40,7 @@ Three runs each, before the Vietnamese meeting case was corrected (it accepted a
 
 | Change | Topics covered | Tags that belong | No unrelated tag | Reuse |
 |---|---|---|---|---|
-| Old prompt (five runs) | 0.71 | 0.57 | 0.17 | 1.00 |
+| Old prompt (five runs) | 0.71 | 0.57 | 0.16 | 1.00 |
 | **Note first, subject before reuse (kept)** | 0.72 | 0.92 | 0.90 | 1.00 |
 | Existing tags as a spelling guide | 0.78 | 0.77 | 0.71 | 0.56 |
 | Rule on the `tags` guide | 0.50 | 0.42 | 0.00 | 1.00 |
