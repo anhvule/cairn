@@ -155,10 +155,13 @@ actor NoteLookup {
     /// second finds notes that aren't enriched yet or were tagged differently.
     private static func note(_ note: Note, isAbout topic: String) -> Bool {
         if note.tags.contains(where: { Tags.isSame($0, topic) }) { return true }
-        let wanted = words(topic)
+        // Only a subject like "C#" or "C++" needs the symbols in the note kept;
+        // for any other, "#hiring" is the word "hiring".
+        let symbols = topic.contains { "#+".contains($0) }
+        let wanted = words(topic, keepingSymbols: symbols)
         guard !wanted.isEmpty else { return false }
         return [note.title, note.summary, note.text].compactMap(\.self).contains { text in
-            let words = words(text)
+            let words = words(text, keepingSymbols: symbols)
             guard words.count >= wanted.count else { return false }
             return (0...(words.count - wanted.count)).contains { start in
                 zip(words[start...], wanted).allSatisfy { Tags.isSame($0, $1) }
@@ -166,9 +169,9 @@ actor NoteLookup {
         }
     }
 
-    private static func words(_ text: String) -> [String] {
+    private static func words(_ text: String, keepingSymbols: Bool) -> [String] {
         // Cutting at word boundaries drops symbols, which would turn "C#" into "C".
-        if text.contains(where: { "#+".contains($0) }) {
+        if keepingSymbols {
             return text.split { !($0.isLetter || $0.isNumber || "#+".contains($0)) }.map(String.init)
         }
         var words: [String] = []

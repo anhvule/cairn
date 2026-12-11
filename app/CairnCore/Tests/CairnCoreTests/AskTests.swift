@@ -200,6 +200,17 @@ struct AskTests {
         #expect(texts(answer) == ["Learning C#."])
     }
 
+    @Test("A hashtag in an unenriched note is still a mention")
+    func hashtagMention() async throws {
+        let engine = try engine(
+            ScriptedModel(.lookUp(#"{"tag": "hiring"}"#)),
+            notes: [("2026-12-09", "Interview for #hiring in Room #4", [])])
+
+        let answer = try #require(try await answers(engine).last)
+
+        #expect(texts(answer) == ["Interview for #hiring in Room #4"])
+    }
+
     @Test("A long note that doesn't fit doesn't hide a shorter, older one")
     func skipsOnlyWhatDoesNotFit() async throws {
         let long = "Big " + String(repeating: "word ", count: 25)
