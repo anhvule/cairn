@@ -1,7 +1,6 @@
 import AVFAudio
 import Foundation
 import Observation
-import Speech
 
 /// Why a recording couldn't start or be kept.
 public enum RecordingError: Error, Equatable, Sendable {
@@ -140,36 +139,8 @@ public final class LiveRecording {
         let audio = audio
         transcribing = Task { [weak self] in
             do {
-                // Audio recorded while the model gets ready waits in the stream.
-                let transcriber = try await Transcription.transcriber(
-                    for: locale, preset: .progressiveTranscription)
-                let converter = try await AnalyzerInputConverter
-                    .converter(compatibleWith: [transcriber])
-                let analyzer = SpeechAnalyzer(modules: [transcriber])
-                let (inputs, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
-                try await analyzer.start(inputSequence: inputs)
-                let reading = Task { [weak self] in
-                    var settled = ""
-                    for try await result in transcriber.results {
-                        let words = String(result.text.characters)
-                        if result.isFinal {
-                            settled += words
-                            self?.transcript = settled
-                        } else {
-                            self?.transcript = settled + words
-                        }
-                    }
-                }
-                defer {
-                    reading.cancel()
-                    continuation.finish()
-                    Task { await analyzer.cancelAndFinishNow() }
-                }
-                for await buffer in audio {
-                    let samples = AVAudioPCMBuffer(copying: buffer)
-                    for input in try converter.convert(samples, at: nil) {
-                        continuation.yield(input)
-                    }
+                try await Transcription.live(audio, locale: locale) { words in
+                    self?.transcript = words
                 }
             } catch is CancellationError {
             } catch {
