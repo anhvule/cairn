@@ -37,10 +37,12 @@ private enum Launch {
     @MainActor
     private static func openEngine() throws -> CairnEngine {
         #if DEBUG
-        if let availability = DebugAvailability.provider() {
-            return try CairnEngine(availability: availability)
-        }
-        #endif
+        return try CairnEngine(
+            availability: DebugAvailability.provider() ?? { .system },
+            contextBudget: DebugAvailability.contextBudget()
+        )
+        #else
         return try CairnEngine()
+        #endif
     }
 }

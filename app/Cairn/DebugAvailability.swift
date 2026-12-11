@@ -6,7 +6,17 @@ import Foundation
 ///
 ///     -cairn-availability deviceNotEligible | appleIntelligenceOff | modelNotReady | unavailable
 ///     -cairn-availability-ready-after <seconds>   # then report the real availability
+///     -cairn-context-size <tokens>   # shrink the window, to see long notes split or fail
 enum DebugAvailability {
+    static func contextBudget() -> ContextBudget {
+        var budget = ContextBudget.system
+        let size = UserDefaults.standard.integer(forKey: "cairn-context-size")
+        if size > 0 {
+            budget.contextSize = size
+        }
+        return budget
+    }
+
     @MainActor
     static func provider() -> (@MainActor () -> ModelAvailability)? {
         let defaults = UserDefaults.standard
