@@ -203,6 +203,12 @@ public final class CairnEngine {
                 $0.transcriptionStatus = TranscriptionStatus.done.rawValue
             }
             $0.status = EnrichmentStatus.pending.rawValue
+            // What was made from words that are all gone describes nothing.
+            if trimmed.isEmpty {
+                if !$0.titleEdited { $0.title = nil }
+                if !$0.summaryEdited { $0.summary = nil }
+                if !$0.tagsEdited { $0.tags = [] }
+            }
         }
         attempts[id] = nil
         scheduleEnrichment()

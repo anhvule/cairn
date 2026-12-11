@@ -1,68 +1,98 @@
 import AVFAudio
+import Observation
 import SwiftUI
+
+/// The playing of one voice note's audio.
+@MainActor
+@Observable
+final class Playback {
+    private(set) var isPlaying = false
+    private(set) var position: TimeInterval = 0
+    private(set) var duration: TimeInterval?
+    private(set) var failure: String?
+
+    @ObservationIgnored private var player: AVAudioPlayer?
+
+    func load(_ url: URL) {
+        guard player == nil else { return }
+        player = try? AVAudioPlayer(contentsOf: url)
+        duration = player?.duration
+    }
+
+    func play(_ url: URL) {
+        load(url)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            failure = "Couldn't play this recording: \(error.localizedDescription)"
+            return
+        }
+        guard player?.play() == true else {
+            failure = "Couldn't play this recording."
+            release()
+            return
+        }
+        failure = nil
+        isPlaying = true
+    }
+
+    func pause() {
+        guard isPlaying else { return }
+        player?.pause()
+        isPlaying = false
+        release()
+    }
+
+    /// Follows the player until it stops, by itself at the end or because
+    /// something else needed the speaker.
+    func follow() async {
+        while isPlaying, !Task.isCancelled {
+            position = player?.currentTime ?? 0
+            if player?.isPlaying != true {
+                isPlaying = false
+                release()
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Lets other apps' audio carry on.
+    private func release() {
+        try? AVAudioSession.sharedInstance()
+            .setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
 
 /// Plays a voice note's original audio.
 struct AudioPlayerView: View {
+    let playback: Playback
     let url: URL
-
-    @State private var player: AVAudioPlayer?
-    @State private var isPlaying = false
-    @State private var position: TimeInterval = 0
-    @State private var failure: String?
 
     var body: some View {
         HStack {
-            Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") {
-                isPlaying ? pause() : play()
+            Button(
+                playback.isPlaying ? "Pause" : "Play",
+                systemImage: playback.isPlaying ? "pause.fill" : "play.fill"
+            ) {
+                playback.isPlaying ? playback.pause() : playback.play(url)
             }
             .accessibilityIdentifier("play-button")
             Spacer()
-            if let player {
-                Text("\(time(position)) / \(time(player.duration))")
+            if let duration = playback.duration {
+                Text("\(time(playback.position)) / \(time(duration))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("playback-time")
             }
         }
-        .task {
-            player = try? AVAudioPlayer(contentsOf: url)
-        }
-        // The player stops by itself at the end, or when something else needs the speaker.
-        .task(id: isPlaying) {
-            while isPlaying, !Task.isCancelled {
-                position = player?.currentTime ?? 0
-                if player?.isPlaying != true { isPlaying = false }
-                try? await Task.sleep(for: .milliseconds(200))
-            }
-        }
-        .onDisappear(perform: pause)
-        if let failure {
+        .task { playback.load(url) }
+        .task(id: playback.isPlaying) { await playback.follow() }
+        if let failure = playback.failure {
             Text(failure)
                 .font(.footnote)
                 .foregroundStyle(.red)
         }
-    }
-
-    private func play() {
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback)
-            try AVAudioSession.sharedInstance().setActive(true)
-            let player = try player ?? AVAudioPlayer(contentsOf: url)
-            self.player = player
-            guard player.play() else {
-                failure = "Couldn't play this recording."
-                return
-            }
-            failure = nil
-            isPlaying = true
-        } catch {
-            failure = "Couldn't play this recording: \(error.localizedDescription)"
-        }
-    }
-
-    private func pause() {
-        player?.pause()
-        isPlaying = false
     }
 
     private func time(_ seconds: TimeInterval) -> String {

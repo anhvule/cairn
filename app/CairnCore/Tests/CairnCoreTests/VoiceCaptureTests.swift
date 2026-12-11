@@ -143,10 +143,12 @@ struct VoiceCaptureTests {
         let transcriber = HeldTranscriber()
         let engine = try makeEngine(transcriber: transcriber)
         let note = try engine.capture(audio: try makeClip())
+        let transcribing = Task { await engine.transcribePending() }
+        await transcriber.someoneWaiting()
 
         try engine.setText("My own words", of: note.id)
         await transcriber.finish(with: "the machine's words")
-        await engine.transcribePending()
+        await transcribing.value
 
         #expect(engine.notes.first?.text == "My own words")
         #expect(engine.notes.first?.transcription == .done)
@@ -177,6 +179,23 @@ struct VoiceCaptureTests {
 
         #expect(engine.notes.first?.title == "New words")
         #expect(engine.notes.first?.enrichment == .done)
+    }
+
+    @Test("Emptying a transcript removes what was made from it, but not the person's own fields")
+    func emptiedTranscript() async throws {
+        let prompts = Prompts()
+        let engine = try makeEngine(
+            model: prompts.model, availability: .available, transcribe: { _ in "by the milk" })
+        let note = try engine.capture(audio: try makeClip())
+        await engine.transcribePending()
+        await engine.enrichPending()
+        try engine.setTitle("Shopping", of: note.id)
+
+        try engine.setText("", of: note.id)
+
+        #expect(engine.notes.first?.title == "Shopping")
+        #expect(engine.notes.first?.summary == nil)
+        #expect(engine.notes.first?.tags == [])
     }
 
     @Test("A text note's words can't be emptied")

@@ -61,6 +61,10 @@ struct RecordView: View {
         }
         .interactiveDismissDisabled()
         .task { await start() }
+        // Auto-Lock would end a long note part way through.
+        .onChange(of: recording != nil && !isFinished) { _, isRecording in
+            UIApplication.shared.isIdleTimerDisabled = isRecording
+        }
         // A call or a pulled headset ends the recording; keep what there is.
         .onChange(of: recording?.isInterrupted) {
             if recording?.isInterrupted == true { save() }
@@ -69,7 +73,10 @@ struct RecordView: View {
         .onChange(of: scenePhase) {
             if scenePhase == .background { save() }
         }
-        .onDisappear(perform: save)
+        .onDisappear {
+            save()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
     }
 
     @ViewBuilder
