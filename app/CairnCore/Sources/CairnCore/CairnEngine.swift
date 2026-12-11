@@ -148,11 +148,11 @@ public final class CairnEngine {
     }
 
     /// Runs Enrichment on a note again, for example after it failed. Fields the
-    /// person has edited stay as they are.
+    /// person has edited stay as they are. While the model is busy, it waits its
+    /// turn like any other pending note.
     public func retryEnrichment(of id: Note.ID) throws {
         busyAttempts[id] = nil
         try update(id) { $0.status = EnrichmentStatus.pending.rawValue }
-        retryAt = nil
         scheduleEnrichment()
     }
 

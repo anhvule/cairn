@@ -99,12 +99,16 @@ private struct EditableText: View {
             }
             .onChange(of: value) {
                 // Don't pull the text from under someone who has started typing.
-                if draft == base {
+                if !isFocused, draft == base {
                     draft = value
                     base = value
                 }
             }
             .onChange(of: isFocused) {
+                if !isFocused { commit() }
+            }
+            // Text the keyboard was still composing arrives after focus has left.
+            .onChange(of: draft) {
                 if !isFocused { commit() }
             }
             .onDisappear(perform: commit)

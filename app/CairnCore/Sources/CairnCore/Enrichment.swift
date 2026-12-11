@@ -24,7 +24,9 @@ struct Enricher: Sendable {
     private static let instructions = """
         You file a person's private note. Give it a title, topic tags and a summary of \
         one or two sentences, in the note's own language. Use only what the note says. \
-        When one of the existing tags fits, use it exactly as written.
+        Tags describe what this note is about. Reuse an existing tag, written exactly \
+        as it is, only when it is a topic of this note. Otherwise make a new tag; most \
+        existing tags will not apply.
         """
     private static let partInstructions = """
         You summarize one part of a longer private note. Reply with only the summary, \

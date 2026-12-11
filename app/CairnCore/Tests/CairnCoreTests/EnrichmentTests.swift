@@ -361,8 +361,10 @@ struct EnrichmentTests {
 
     @Test("Part summaries that never get shorter end as failed")
     func reductionIsBounded() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
         let engine = try engine(ScriptedModel(enrichment: { request in
-            request.isStructured ? enrichmentJSON() : String(repeating: "long ", count: 200)
+            calls.withLock { $0 += 1 }
+            return request.isStructured ? enrichmentJSON() : String(repeating: "long ", count: 200)
         }), contextSize: 200)
         try engine.capture(text: String(repeating: "word ", count: 150))
 
@@ -370,6 +372,8 @@ struct EnrichmentTests {
 
         #expect(engine.notes.first?.enrichment == .failed)
         #expect(engine.notes.first?.summary == nil)
+        // One round of parts, not four: it gave up when the text didn't shrink.
+        #expect(calls.withLock { $0 } < 20)
     }
 
     @Test("Notes can be filtered by tag")
