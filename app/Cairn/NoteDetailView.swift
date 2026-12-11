@@ -17,12 +17,14 @@ struct NoteDetailView: View {
     @State private var summary = ""
     @State private var failure: String?
     @State private var saveError: String?
+    /// Held here, not in its row, which scrolls away.
+    @State private var playback = Playback()
 
     var body: some View {
         List {
             if let audio = note.audioURL {
                 Section("Recording") {
-                    AudioPlayerView(url: audio)
+                    AudioPlayerView(playback: playback, url: audio)
                 }
                 transcript
             } else {
@@ -42,10 +44,16 @@ struct NoteDetailView: View {
         .onChange(of: engine.availability) {
             failure = nil
         }
+        // A summary of words that have since been corrected is out of date.
+        .onChange(of: note.text) {
+            summary = ""
+            failure = nil
+        }
         .task(id: request) {
             guard request > 0 else { return }
             await summarize()
         }
+        .onDisappear { playback.pause() }
     }
 
     private var transcript: some View {

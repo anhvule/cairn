@@ -29,6 +29,7 @@ public final class LiveRecording {
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private let tape: Tape
     @ObservationIgnored private let audio: AsyncStream<AVReadOnlyAudioPCMBuffer>
+    @ObservationIgnored private let feed: AsyncStream<AVReadOnlyAudioPCMBuffer>.Continuation
     @ObservationIgnored private var transcribing: Task<Void, Never>?
     @ObservationIgnored private var watching: [Task<Void, Never>] = []
     @ObservationIgnored private var isRunning = true
@@ -43,7 +44,14 @@ public final class LiveRecording {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
         try session.setActive(true)
-        let recording = try LiveRecording()
+        let recording: LiveRecording
+        do {
+            recording = try LiveRecording()
+        } catch {
+            // Let whatever was playing carry on.
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            throw error
+        }
         recording.transcribe(in: locale)
         return recording
     }
@@ -67,11 +75,21 @@ public final class LiveRecording {
             interleaved: format.isInterleaved
         )
         tape = Tape(file)
-        let (audio, continuation) = AsyncStream.makeStream(of: AVReadOnlyAudioPCMBuffer.self)
+        // Bounded, so a slow model download can't fill the memory: about three
+        // minutes of audio at 48 kHz. Only the live words would miss the rest.
+        let (audio, continuation) = AsyncStream.makeStream(
+            of: AVReadOnlyAudioPCMBuffer.self, bufferingPolicy: .bufferingNewest(2000))
         self.audio = audio
+        feed = continuation
         try Self.tap(input, format: format, tape: tape, into: continuation)
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            discardFile()
+            throw error
+        }
         watch()
     }
 
@@ -137,6 +155,7 @@ public final class LiveRecording {
 
     private func transcribe(in locale: Locale) {
         let audio = audio
+        let feed = feed
         transcribing = Task { [weak self] in
             do {
                 try await Transcription.live(audio, locale: locale) { words in
@@ -144,6 +163,9 @@ public final class LiveRecording {
                 }
             } catch is CancellationError {
             } catch {
+                // Nothing reads the audio any more, so stop keeping it.
+                feed.finish()
+                for await _ in audio {}
                 self?.transcriptionFailure = error as? TranscriptionError ?? .unavailable
             }
         }
