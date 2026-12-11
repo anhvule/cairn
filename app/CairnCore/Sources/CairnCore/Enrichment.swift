@@ -24,16 +24,17 @@ struct Enricher: Sendable {
     private static let instructions = """
         You file a person's private note. Give it a title, topic tags and a summary of \
         one or two sentences, in the note's own language. Use only what the note says. \
-        Tags describe what this note is about. Reuse an existing tag, written exactly \
-        as it is, only when it is a topic of this note. Otherwise make a new tag; most \
-        existing tags will not apply.
+        First work out what the note is about, and tag that. The existing tags come from \
+        other notes: use one, written exactly as it is, only if it names a subject of \
+        this note. It is normal for none of them to apply.
         """
     private static let partInstructions = """
         You summarize one part of a longer private note. Reply with only the summary, \
         in at most three sentences, in the note's own language. Use only what the part says.
         """
 
-    /// The note's Enrichment. A note that doesn't fit is summarized part by part
+    /// The note's Enrichment, its tags spelled like `existingTags` where they
+    /// match. A note that doesn't fit is summarized part by part
     /// and enriched from those summaries, so none of it is left out.
     ///
     /// When the model says a request overflowed anyway, the budget is halved and
@@ -45,7 +46,10 @@ struct Enricher: Sendable {
         var limit = max(Self.smallestLimit, budget.contextSize / 2 - fixed)
         while true {
             do {
-                return try await enrich(text, tags: tags, limit: limit)
+                var result = try await enrich(text, tags: tags, limit: limit)
+                // Against every existing tag, not only those the prompt had room for.
+                result.tags = Tags.reconcile(result.tags, with: existingTags)
+                return result
             } catch LanguageModelError.contextSizeExceeded(let overflow) {
                 guard limit / 2 >= Self.smallestLimit else {
                     throw LanguageModelError.contextSizeExceeded(overflow)
@@ -87,7 +91,7 @@ struct Enricher: Sendable {
 
     private func prompt(for body: String, tags: [String]) -> String {
         let existing = tags.isEmpty ? "none yet" : tags.joined(separator: ", ")
-        return "Existing tags: \(existing)\n\nNote:\n\(body)"
+        return "Note:\n\(body)\n\nExisting tags, from other notes: \(existing)"
     }
 
     /// As many existing tags, most used first, as fit in a sixteenth of the window.

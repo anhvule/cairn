@@ -223,7 +223,7 @@ public final class CairnEngine {
                     record.summary = Self.nonEmpty(result.summary)
                 }
                 if !record.tagsEdited {
-                    record.tags = Tags.reconcile(result.tags, with: existing)
+                    record.tags = result.tags
                 }
                 record.status = EnrichmentStatus.done.rawValue
             }
