@@ -46,6 +46,9 @@ struct NoteDetailView: View {
         }
         // A summary of words that have since been corrected is out of date.
         .onChange(of: note.text) {
+            // Zero also cancels a summary of the old words that is still arriving.
+            request = 0
+            isSummarizing = false
             summary = ""
             failure = nil
         }
@@ -132,9 +135,11 @@ struct NoteDetailView: View {
         defer { isSummarizing = false }
         do {
             for try await soFar in engine.summary(of: note) {
+                guard !Task.isCancelled else { return }
                 summary = soFar
             }
         } catch {
+            guard !Task.isCancelled else { return }
             summary = ""
             failure = message(for: error as? SummaryError ?? .failed)
         }
