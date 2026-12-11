@@ -217,6 +217,38 @@ struct EnrichmentTests {
         #expect(engine.notes.map(\.enrichment) == [.done])
     }
 
+    @Test("Captures made while the model is busy wait out the delay instead of using up retries")
+    func captureKeepsBackoff() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let engine = try engine(ScriptedModel(enrichment: { _ in
+            calls.withLock { $0 += 1 }
+            throw Failure.rateLimited.error
+        }))
+        try engine.capture(text: "first")
+        await engine.enrichPending()
+
+        for text in ["second", "third", "fourth"] {
+            try engine.capture(text: text)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+
+        #expect(calls.withLock { $0 } == 1)
+        #expect(engine.notes.allSatisfy { $0.enrichment == .pending })
+    }
+
+    @Test("Accents keep tags apart, and a hash sign inside a tag stays")
+    func tagSpelling() async throws {
+        let engine = try engine(ScriptedModel(enrichment: { request in
+            enrichmentJSON(tags: request.prompt.contains("first") ? ["mưa", "to do"] : ["mua", "todo", "C#"])
+        }))
+        try engine.capture(text: "first")
+        await engine.enrichPending()
+        try engine.capture(text: "second")
+        await engine.enrichPending()
+
+        #expect(engine.notes.first?.tags == ["mua", "to do", "c#"])
+    }
+
     @Test("A note that keeps meeting a busy model fails, so the next one gets its turn")
     func busyLimit() async throws {
         let engine = try engine(ScriptedModel(enrichment: { request in

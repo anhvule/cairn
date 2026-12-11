@@ -80,6 +80,7 @@ private struct EditableText: View {
     /// What `draft` started from.
     @State private var base = ""
     @FocusState private var isFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TextField(prompt, text: $draft, axis: .vertical)
@@ -107,6 +108,10 @@ private struct EditableText: View {
                 if !isFocused { commit() }
             }
             .onDisappear(perform: commit)
+            // Leaving the app doesn't move focus, and the app may not come back.
+            .onChange(of: scenePhase) {
+                if scenePhase != .active { commit() }
+            }
     }
 
     private func commit() {

@@ -67,7 +67,12 @@ struct Enricher: Sendable {
                 guard !summary.isEmpty else { throw SummaryError.failed }
                 summaries.append(summary)
             }
-            body = summaries.joined(separator: "\n")
+            let shorter = summaries.joined(separator: "\n")
+            // A round that doesn't shrink the text never will; stop asking.
+            guard try await budget.tokenCount(shorter) < budget.tokenCount(body) else {
+                throw SummaryError.tooLong
+            }
+            body = shorter
             depth += 1
             parts = try await TextSplitter.split(body, limit: limit, tokenCount: budget.tokenCount)
         }

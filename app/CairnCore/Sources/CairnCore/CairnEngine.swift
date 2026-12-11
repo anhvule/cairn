@@ -120,6 +120,7 @@ public final class CairnEngine {
         if latest != availability {
             availability = latest
             // Notes captured while AI was off catch up now.
+            retryAt = nil
             scheduleEnrichment()
         }
     }
@@ -129,7 +130,7 @@ public final class CairnEngine {
     public func monitorAvailability(every interval: Duration = .seconds(2)) async {
         while !Task.isCancelled {
             refreshAvailability()
-            if let retryAt, ContinuousClock.now >= retryAt {
+            if retryAt != nil {
                 scheduleEnrichment()
             }
             try? await Task.sleep(for: interval)
@@ -141,6 +142,7 @@ public final class CairnEngine {
     /// Enriches every pending note and returns when there is nothing left it
     /// can do for now.
     public func enrichPending() async {
+        retryAt = nil
         scheduleEnrichment()
         await enrichmentRun?.value
     }
@@ -150,6 +152,7 @@ public final class CairnEngine {
     public func retryEnrichment(of id: Note.ID) throws {
         busyAttempts[id] = nil
         try update(id) { $0.status = EnrichmentStatus.pending.rawValue }
+        retryAt = nil
         scheduleEnrichment()
     }
 
@@ -189,6 +192,8 @@ public final class CairnEngine {
     }
 
     private func scheduleEnrichment() {
+        // A capture mustn't cut short the wait after a busy model.
+        if let retryAt, ContinuousClock.now < retryAt { return }
         guard enrichmentRun == nil, availability == .available,
               notes.contains(where: { $0.enrichment == .pending })
         else { return }

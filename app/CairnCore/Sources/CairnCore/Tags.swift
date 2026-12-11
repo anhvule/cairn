@@ -43,20 +43,20 @@ enum Tags {
     }
 
     private static func tidy(_ tag: String) -> String {
-        tag.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "#,")))
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
+        // Only a leading "#" is decoration: "C#" keeps its own.
+        return String(trimmed.drop { $0 == "#" || $0.isWhitespace })
     }
 
-    /// True when two tags differ only in case, accents, spacing, hyphens or an
-    /// English plural ending.
+    /// True when two tags differ only in case, spacing, hyphens or an English
+    /// plural ending. Accents count: in many languages they change the word.
     private static func isSame(_ a: String, _ b: String) -> Bool {
         let (a, b) = (key(a), key(b))
         return a == b || isPlural(a, of: b) || isPlural(b, of: a)
     }
 
     private static func key(_ tag: String) -> String {
-        tag.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .split { $0.isWhitespace || $0 == "-" || $0 == "_" }
-            .joined(separator: " ")
+        tag.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
     }
 
     private static func isPlural(_ plural: String, of singular: String) -> Bool {

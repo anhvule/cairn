@@ -11,8 +11,8 @@ For tags: rely on the prompt alone; or also match the model's suggestions agains
 
 ## Decision
 - **Long notes are summarized in parts.** The text gets half the context window. A larger note is split at paragraph, line, sentence or word boundaries, each part is summarized, and the title, tags and summary come from those summaries.
-- **No partial results.** If the model reports an overflow, the part size is halved and the note starts again. Below 8 tokens, or after four rounds of summarizing summaries, the note is marked failed.
-- **Tags are matched twice.** The prompt offers existing tags (most used first, up to a sixteenth of the window), and code then maps a suggestion that differs only by case, accents, spacing, hyphens or an English plural to the existing tag.
+- **No partial results.** If the model reports an overflow, the part size is halved and the note starts again. Below 8 tokens, after four rounds of summarizing summaries, or when a round does not shorten the text, the note is marked failed.
+- **Tags are matched twice.** The prompt offers existing tags (most used first, up to a sixteenth of the window), and code then maps a suggestion that differs only by case, spacing, hyphens or an English plural to the existing tag. Accents count, because they change the word in languages such as Vietnamese.
 
 ## Consequences
 - A long note costs several model calls, and a title made from summaries can miss a detail.

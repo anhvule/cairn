@@ -89,6 +89,8 @@ struct NoteListView: View {
             try engine.capture(text: draft)
             draft = ""
             captureError = nil
+            // The new note has no tags yet; a filter would hide it.
+            tag = nil
         } catch CaptureError.emptyText {
             captureError = nil
         } catch {
