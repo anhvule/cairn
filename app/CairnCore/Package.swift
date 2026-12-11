@@ -9,6 +9,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "CairnCore"),
-        .testTarget(name: "CairnCoreTests", dependencies: ["CairnCore"]),
+        .testTarget(
+            name: "CairnCoreTests",
+            dependencies: ["CairnCore"],
+            resources: [.process("Device/voice-note.m4a")]
+        ),
     ]
 )

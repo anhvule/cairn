@@ -32,6 +32,16 @@ public final class CairnEngine {
     /// hold up the notes behind it.
     private static let attemptLimit = 3
 
+    /// Turns an audio file into the words spoken in it.
+    public typealias Transcriber = @Sendable (URL) async throws -> String
+
+    @ObservationIgnored private let transcribe: Transcriber
+    /// Where voice notes' audio is kept, beside the store.
+    @ObservationIgnored private let audioDirectory: URL
+    /// The one task working through pending transcriptions, if any.
+    @ObservationIgnored private var transcriptionRun: Task<Void, Never>?
+    @ObservationIgnored private var transcriptionRetryAt: ContinuousClock.Instant?
+
     /// Where `Storage.onDisk` keeps the store: Application Support/Cairn/Cairn.store.
     public nonisolated static var defaultStoreURL: URL {
         URL.applicationSupportDirectory
@@ -47,27 +57,35 @@ public final class CairnEngine {
     ///   - availability: reports whether that model can be used.
     ///   - contextBudget: how much fits in one request to that model.
     ///   - retryDelay: how long to wait before retrying notes a busy model left pending.
+    ///   - transcribe: turns a voice note's audio into text. The app uses the
+    ///     on-device transcriber.
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
         model: any LanguageModel = SystemLanguageModel.default,
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
         contextBudget: ContextBudget = .system,
-        retryDelay: Duration = .seconds(30)
+        retryDelay: Duration = .seconds(30),
+        transcribe: @escaping Transcriber = Transcription.onDevice
     ) throws {
+        self.transcribe = transcribe
         self.model = model
         self.currentAvailability = availability
         self.enricher = Enricher(model: model, budget: contextBudget)
         self.retryDelay = retryDelay
         self.availability = availability()
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration: ModelConfiguration
         switch storage {
         case .inMemory:
+            audioDirectory = FileManager.default.temporaryDirectory
+                .appending(path: "CairnAudio-\(UUID().uuidString)", directoryHint: .isDirectory)
             configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         case .onDisk:
+            audioDirectory = Self.audioDirectory(beside: Self.defaultStoreURL)
             configuration = try Self.fileConfiguration(schema: schema, url: Self.defaultStoreURL)
         case .file(let url):
+            audioDirectory = Self.audioDirectory(beside: url)
             configuration = try Self.fileConfiguration(schema: schema, url: url)
         }
         container = try ModelContainer(
@@ -79,6 +97,7 @@ public final class CairnEngine {
         context.autosaveEnabled = false
         self.now = now
         try reloadNotes()
+        scheduleTranscription()
         scheduleEnrichment()
     }
 
@@ -93,7 +112,43 @@ public final class CairnEngine {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CaptureError.emptyText }
 
-        let record = NoteRecord(id: UUID(), text: trimmed, createdAt: now())
+        let note = try insert(NoteRecord(id: UUID(), text: trimmed, createdAt: now()))
+        scheduleEnrichment()
+        return note
+    }
+
+    /// Capture: saves a voice note from an audio file and returns it at once.
+    ///
+    /// The file is copied into the store, so the caller may delete or move the
+    /// original. Transcription runs afterwards; the note's text is empty until
+    /// it finishes. When the copy or the save fails, nothing is kept and the
+    /// error is rethrown.
+    @discardableResult
+    public func capture(audio source: URL) throws -> Note {
+        let id = UUID()
+        let type = source.pathExtension
+        let name = type.isEmpty ? id.uuidString : "\(id.uuidString).\(type)"
+        try FileManager.default.createDirectory(
+            at: audioDirectory, withIntermediateDirectories: true)
+        let copy = audioDirectory.appending(path: name, directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: source, to: copy)
+
+        let record = NoteRecord(id: id, text: "", createdAt: now())
+        record.audioFile = name
+        record.transcriptionStatus = TranscriptionStatus.pending.rawValue
+        let note: Note
+        do {
+            note = try insert(record)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            throw error
+        }
+        scheduleTranscription()
+        return note
+    }
+
+    /// Saves a new note and publishes it.
+    private func insert(_ record: NoteRecord) throws -> Note {
         context.insert(record)
         do {
             try context.save()
@@ -101,7 +156,7 @@ public final class CairnEngine {
             context.rollback()
             throw error
         }
-        let note = Note(record)
+        let note = Note(record, audioDirectory: audioDirectory)
         // The note is saved. If the refetch fails, still show it rather than
         // reporting a failed save, which would invite a duplicate capture.
         do {
@@ -109,8 +164,99 @@ public final class CairnEngine {
         } catch {
             notes.insert(note, at: 0)
         }
-        scheduleEnrichment()
         return note
+    }
+
+    // MARK: - Transcription
+
+    /// Transcribes every pending voice note and returns when there is nothing
+    /// left it can do for now.
+    public func transcribePending() async {
+        transcriptionRetryAt = nil
+        scheduleTranscription()
+        await transcriptionRun?.value
+    }
+
+    /// Transcribes a voice note again after it failed. A transcript the person
+    /// has corrected is left alone.
+    public func retryTranscription(of id: Note.ID) throws {
+        try update(id) {
+            guard $0.audioFile != nil, !$0.textEdited else { return }
+            $0.transcriptionStatus = TranscriptionStatus.pending.rawValue
+        }
+        transcriptionRetryAt = nil
+        scheduleTranscription()
+    }
+
+    /// Corrects a note's text, which is what everything else reads from then on.
+    /// Enrichment runs again, keeping the fields the person has edited.
+    ///
+    /// A voice note's text may be emptied; other notes' may not.
+    public func setText(_ text: String, of id: Note.ID) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let note = notes.first(where: { $0.id == id }), trimmed != note.text else { return }
+        guard !trimmed.isEmpty || note.audioURL != nil else { throw CaptureError.emptyText }
+        try update(id) {
+            $0.text = trimmed
+            $0.textEdited = true
+            if $0.transcriptionStatus != nil {
+                $0.transcriptionStatus = TranscriptionStatus.done.rawValue
+            }
+            $0.status = EnrichmentStatus.pending.rawValue
+        }
+        attempts[id] = nil
+        scheduleEnrichment()
+    }
+
+    private func scheduleTranscription() {
+        if let transcriptionRetryAt, ContinuousClock.now < transcriptionRetryAt { return }
+        guard transcriptionRun == nil,
+              notes.contains(where: { $0.transcription == .pending })
+        else { return }
+        transcriptionRetryAt = nil
+        transcriptionRun = Task { [weak self] in
+            while await self?.transcribeNextPending() == true {}
+            self?.transcriptionRun = nil
+        }
+    }
+
+    /// Transcribes the oldest pending voice note. False when the run should stop.
+    private func transcribeNextPending() async -> Bool {
+        guard let note = notes.last(where: { $0.transcription == .pending }),
+              let audio = note.audioURL
+        else { return false }
+
+        var text: String?
+        let status: TranscriptionStatus
+        do {
+            let heard = try await transcribe(audio)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            text = heard
+            status = heard.isEmpty ? .noSpeech : .done
+        } catch TranscriptionError.notReady {
+            transcriptionRetryAt = .now + retryDelay
+            return false
+        } catch TranscriptionError.unavailable {
+            status = .unavailable
+        } catch TranscriptionError.unsupportedLanguage {
+            status = .unsupportedLanguage
+        } catch {
+            status = .failed
+        }
+        do {
+            try update(note.id) {
+                // The person may have written the text themselves meanwhile.
+                guard $0.transcriptionStatus == TranscriptionStatus.pending.rawValue else { return }
+                if let text { $0.text = text }
+                $0.transcriptionStatus = status.rawValue
+            }
+        } catch {
+            // Without this, a failing save would transcribe the same note forever.
+            transcriptionRetryAt = .now + retryDelay
+            return false
+        }
+        scheduleEnrichment()
+        return true
     }
 
     /// Reads the model's availability again.
@@ -132,6 +278,9 @@ public final class CairnEngine {
             refreshAvailability()
             if retryAt != nil {
                 scheduleEnrichment()
+            }
+            if transcriptionRetryAt != nil {
+                scheduleTranscription()
             }
             try? await Task.sleep(for: interval)
         }
@@ -195,7 +344,7 @@ public final class CairnEngine {
         // A capture mustn't cut short the wait after a busy model.
         if let retryAt, ContinuousClock.now < retryAt { return }
         guard enrichmentRun == nil, availability == .available,
-              notes.contains(where: { $0.enrichment == .pending })
+              notes.contains(where: \.isReadyForEnrichment)
         else { return }
         retryAt = nil
         enrichmentRun = Task { [weak self] in
@@ -208,7 +357,7 @@ public final class CairnEngine {
     private func enrichNextPending() async -> Bool {
         refreshAvailability()
         guard availability == .available,
-              let note = notes.last(where: { $0.enrichment == .pending })
+              let note = notes.last(where: \.isReadyForEnrichment)
         else { return false }
 
         let existing = existingTags(besides: note.id)
@@ -216,6 +365,8 @@ public final class CairnEngine {
             let result = try await enricher.enrich(note.text, existingTags: existing)
             // Read the record afresh: the person may have edited it meanwhile.
             try update(note.id) { record in
+                // Made from words that have since been corrected; it runs again.
+                guard record.text == note.text else { return }
                 if !record.titleEdited {
                     record.title = Self.nonEmpty(result.title)
                 }
@@ -230,6 +381,8 @@ public final class CairnEngine {
             attempts[note.id] = nil
             return true
         } catch {
+            // An error about words that have since been corrected says nothing.
+            if notes.first(where: { $0.id == note.id })?.text != note.text { return true }
             switch SummaryError(error) {
             case .unavailable:
                 return stopAndRetryLater()
@@ -280,7 +433,7 @@ public final class CairnEngine {
             throw error
         }
         if let index = notes.firstIndex(where: { $0.id == id }) {
-            notes[index] = Note(record)
+            notes[index] = Note(record, audioDirectory: audioDirectory)
         }
     }
 
@@ -309,7 +462,13 @@ public final class CairnEngine {
         let descriptor = FetchDescriptor<NoteRecord>(
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
-        notes = try context.fetch(descriptor).map(Note.init)
+        notes = try context.fetch(descriptor).map {
+            Note($0, audioDirectory: audioDirectory)
+        }
+    }
+
+    private static func audioDirectory(beside store: URL) -> URL {
+        store.deletingLastPathComponent().appending(path: "Audio", directoryHint: .isDirectory)
     }
 
     private static func fileConfiguration(schema: Schema, url: URL) throws -> ModelConfiguration {
