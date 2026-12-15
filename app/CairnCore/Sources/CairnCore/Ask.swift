@@ -3,19 +3,23 @@ import FoundationModels
 
 /// What Ask has answered so far.
 public struct Answer: Hashable, Sendable {
-    /// Said instead of the model's words when no note matched the question.
-    public static let nothingMatched = "I couldn't find any notes that match, so I can't answer that."
-    /// Said instead of the model's words when it answered without looking.
-    public static let nothingRead = """
-        I couldn't tell which notes to look at, so I can't answer that. \
-        Try naming a subject or a time, such as "this week".
-        """
+    /// Shown when retrieval found no passages to answer from.
+    public static let notInYourNotes = "Your notes don't contain an answer to that."
 
     public let text: String
-    /// The notes the model was given for this answer.
+    /// Passages handed to the model for this answer.
+    public let citations: [AskCitation]
+    /// Notes corresponding to `citations`, in citation order.
     public let notes: [Note]
-    /// How many more notes matched but didn't fit.
+    /// How many more relevant passages matched but did not fit.
     public let omittedCount: Int
+
+    public init(text: String, citations: [AskCitation], notes: [Note], omittedCount: Int) {
+        self.text = text
+        self.citations = citations
+        self.notes = notes
+        self.omittedCount = omittedCount
+    }
 }
 
 extension SummaryError {
@@ -33,46 +37,56 @@ extension SummaryError {
 }
 
 /// Streams the answer to `question`: each element is the whole answer so far.
-///
-/// Nothing the model says is passed on until it has been given a note, so an
-/// answer can't be made up from nothing.
 @MainActor
 func answerStream(
     to question: String,
-    instructions: @escaping @Sendable () async throws -> String,
-    lookup: NoteLookup,
-    using model: any LanguageModel
+    conversation: AskConversation,
+    notes: [Note],
+    pack: AskRetrieval.Pack,
+    today: String,
+    tagLine: String,
+    budget: ContextBudget,
+    using model: any LanguageModel,
+    recordTurn: @escaping @Sendable (AskConversation.Turn) -> Void
 ) -> AsyncThrowingStream<Answer, any Error> {
     AsyncThrowingStream { continuation in
         let task = Task {
             do {
-                let session = LanguageModelSession(
+                guard !pack.citations.isEmpty else {
+                    continuation.yield(
+                        Answer(text: Answer.notInYourNotes, citations: [], notes: [], omittedCount: 0))
+                    continuation.finish()
+                    return
+                }
+                let citedNotes = pack.citations.compactMap { citation in
+                    notes.first { $0.id == citation.noteID }
+                }
+                let instructions = """
+                    You answer a person's question about their own private notes. Use only the note \
+                    excerpts below. Cite every note you rely on by writing its note-id in square \
+                    brackets, for example [note-id: \(pack.citations[0].noteID.uuidString)]. If the \
+                    excerpts do not answer the question, say clearly that your notes don't contain \
+                    the answer. Answer in the language of the question, in a few sentences.
+
+                    Today is \(today).
+                    Tags in use: \(tagLine)
+
+                    Note excerpts:
+                    \(pack.context)
+                    """
+                try await streamAnswer(
+                    question: question,
+                    conversation: conversation,
+                    instructions: instructions,
+                    citations: pack.citations,
+                    citedNotes: citedNotes,
+                    omittedCount: pack.omittedCount,
+                    budget: budget,
                     model: model,
-                    tools: [NoteLookupTool(lookup: lookup)],
-                    instructions: try await instructions()
+                    retried: false,
+                    continuation: continuation,
+                    recordTurn: recordTurn
                 )
-                var latest: Answer?
-                for try await snapshot in session.streamResponse(to: question) {
-                    let notes = await lookup.given
-                    guard !notes.isEmpty, !snapshot.content.isEmpty,
-                          snapshot.content != latest?.text
-                    else { continue }
-                    let answer = Answer(
-                        text: snapshot.content, notes: notes, omittedCount: await lookup.omittedCount)
-                    latest = answer
-                    continuation.yield(answer)
-                }
-                if Task.isCancelled {
-                    continuation.finish()
-                } else if await lookup.given.isEmpty {
-                    let text = await lookup.hasSearched ? Answer.nothingMatched : Answer.nothingRead
-                    continuation.yield(Answer(text: text, notes: [], omittedCount: 0))
-                    continuation.finish()
-                } else if latest == nil {
-                    continuation.finish(throwing: SummaryError.failed)
-                } else {
-                    continuation.finish()
-                }
             } catch {
                 if error is CancellationError || Task.isCancelled {
                     continuation.finish()
@@ -82,5 +96,65 @@ func answerStream(
             }
         }
         continuation.onTermination = { _ in task.cancel() }
+    }
+}
+
+@MainActor
+private func streamAnswer(
+    question: String,
+    conversation: AskConversation,
+    instructions: String,
+    citations: [AskCitation],
+    citedNotes: [Note],
+    omittedCount: Int,
+    budget: ContextBudget,
+    model: any LanguageModel,
+    retried: Bool,
+    continuation: AsyncThrowingStream<Answer, any Error>.Continuation,
+    recordTurn: @escaping @Sendable (AskConversation.Turn) -> Void
+) async throws {
+    let history = conversation.promptSection
+    let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    do {
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        var latest: Answer?
+        for try await snapshot in session.streamResponse(to: prompt) {
+            guard !snapshot.content.isEmpty, snapshot.content != latest?.text else { continue }
+            let answer = Answer(
+                text: snapshot.content,
+                citations: citations,
+                notes: citedNotes,
+                omittedCount: omittedCount
+            )
+            latest = answer
+            continuation.yield(answer)
+        }
+        if Task.isCancelled {
+            continuation.finish()
+        } else if let latest {
+            recordTurn(AskConversation.Turn(
+                question: question, answer: latest.text, citations: citations))
+            continuation.finish()
+        } else {
+            continuation.finish(throwing: SummaryError.failed)
+        }
+    } catch {
+        let summary = SummaryError(error)
+        guard summary == .tooLong, !retried else { throw summary }
+        let trimmed = try await conversation.trimmed(
+            fitting: instructions, budget: budget, answerReserve: budget.contextSize / 4)
+        try await streamAnswer(
+            question: question,
+            conversation: trimmed,
+            instructions: instructions,
+            citations: citations,
+            citedNotes: citedNotes,
+            omittedCount: omittedCount,
+            budget: budget,
+            model: model,
+            retried: true,
+            continuation: continuation,
+            recordTurn: recordTurn
+        )
     }
 }

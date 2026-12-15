@@ -8,6 +8,7 @@ import Observation
 final class AskSession {
     var question = ""
     private(set) var answer: Answer?
+    let conversation = AskConversationBox()
     var failure: String?
     private var task: Task<Void, Never>?
 
@@ -24,7 +25,7 @@ final class AskSession {
         let asked = question
         task = Task {
             do {
-                for try await soFar in engine.ask(asked) {
+                for try await soFar in engine.ask(asked, conversation: conversation) {
                     guard !Task.isCancelled else { return }
                     answer = soFar
                 }
@@ -47,5 +48,6 @@ final class AskSession {
         question = ""
         answer = nil
         failure = nil
+        conversation.value.clear()
     }
 }

@@ -51,19 +51,28 @@ struct AskView: View {
                         .textSelection(.enabled)
                         .accessibilityIdentifier("answer-text")
                 }
-                if !answer.notes.isEmpty {
+                if !answer.citations.isEmpty {
                     Section {
-                        ForEach(answer.notes) { note in
-                            NavigationLink(value: engine.notes.first { $0.id == note.id } ?? note) {
-                                Text(engine.notes.first { $0.id == note.id }?.name ?? note.name)
+                        ForEach(Array(answer.citations.enumerated()), id: \.offset) { _, citation in
+                            let note = engine.notes.first { $0.id == citation.noteID }
+                            NavigationLink(value: note ?? Note(
+                                id: citation.noteID, text: citation.passage, createdAt: .distantPast)) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(note?.name ?? "Note")
+                                        .font(.headline)
+                                    Text(citation.passage)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
                             }
-                            .accessibilityIdentifier("answer-note")
+                            .accessibilityIdentifier("answer-citation")
                         }
                     } header: {
-                        Text("Notes Cairn read for this answer")
+                        Text("Cited notes")
                     } footer: {
                         if answer.omittedCount > 0 {
-                            Text("^[\(answer.omittedCount) more matching note](inflect: true) didn't fit.")
+                            Text("^[\(answer.omittedCount) more matching passage](inflect: true) didn't fit.")
                         }
                     }
                 }
@@ -71,6 +80,14 @@ struct AskView: View {
         }
         .navigationTitle("Ask")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New conversation", systemImage: "arrow.counterclockwise") {
+                    session.reset()
+                }
+                .accessibilityIdentifier("ask-new-conversation")
+            }
+        }
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
             session.failure = nil

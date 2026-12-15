@@ -514,39 +514,63 @@ public final class CairnEngine {
     // MARK: - Ask
 
     /// Streams an answer to a question about the person's notes: each element is
-    /// the whole answer so far. Each question stands alone.
+    /// the whole answer so far. Pass the same `conversation` across follow-ups.
     ///
     /// The stream throws a `SummaryError`, whose `askMessage` says what to show;
     /// it throws `.unavailable` straight away when AI features are off.
-    public func ask(_ question: String) -> AsyncThrowingStream<Answer, any Error> {
+    public func ask(
+        _ question: String,
+        conversation: AskConversationBox
+    ) -> AsyncThrowingStream<Answer, any Error> {
         refreshAvailability()
         guard availability == .available else {
             let reason = availability
             return AsyncThrowingStream { $0.finish(throwing: SummaryError.unavailable(reason)) }
         }
         let date = now()
-        let lookup = NoteLookup(notes: notes, now: date, calendar: calendar, budget: contextBudget)
         let today = DateRange(calendar: calendar, now: date).written(date)
         let budget = contextBudget
         let allTags = tags
-        return answerStream(
-            to: question,
-            instructions: {
-                let offered = try await budget.offeredTags(allTags)
-                let tags = offered.isEmpty ? "none yet" : offered.joined(separator: ", ")
-                return """
-                    You answer a person's question about their own private notes. First call \
-                    lookUpNotes to read them. Then answer in a few sentences, using only what \
-                    those notes say, and name the title of each note you used. If they don't \
-                    answer the question, say so. Answer in the language of the question.
-
-                    Today is \(today).
-                    Tags in use: \(tags)
-                    """
-            },
-            lookup: lookup,
-            using: model
-        )
+        let noteSnapshot = notes
+        return AsyncThrowingStream { continuation in
+            let task = Task { @MainActor in
+                do {
+                    let offered = try await budget.offeredTags(allTags)
+                    let tagLine = offered.isEmpty ? "none yet" : offered.joined(separator: ", ")
+                    let pack = try await AskRetrieval.pack(
+                        question: question,
+                        notes: noteSnapshot,
+                        now: date,
+                        calendar: calendar,
+                        budget: budget,
+                        search: { try await self.search($0) }
+                    )
+                    let trimmed = try await conversation.value.trimmed(
+                        fitting: pack.context, budget: budget, answerReserve: budget.contextSize / 4)
+                    for try await answer in answerStream(
+                        to: question,
+                        conversation: trimmed,
+                        notes: noteSnapshot,
+                        pack: pack,
+                        today: today,
+                        tagLine: tagLine,
+                        budget: budget,
+                        using: model,
+                        recordTurn: { turn in conversation.value.append(turn) }
+                    ) {
+                        continuation.yield(answer)
+                    }
+                    continuation.finish()
+                } catch {
+                    if error is CancellationError || Task.isCancelled {
+                        continuation.finish()
+                    } else {
+                        continuation.finish(throwing: error)
+                    }
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     private func reloadNotes() throws {
