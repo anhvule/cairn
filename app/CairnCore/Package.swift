@@ -10,6 +10,9 @@ let package = Package(
     targets: [
         .target(
             name: "CairnCore",
+            resources: [
+                .process("Resources"),
+            ],
             linkerSettings: [
                 .linkedFramework("CoreSpotlight"),
                 .linkedFramework("_CoreSpotlight_FoundationModels"),

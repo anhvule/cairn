@@ -1,0 +1,11 @@
+{
+  "comment": "Background Assets manifest for self-hosted weight archives. Archives are published separately; this file does not contain weights.",
+  "archives": {
+    "qwen3-1.7b-4bit": "https://github.com/anhvule/cairn/releases/download/model-weights-v1/qwen3-1.7b-4bit.tar",
+    "qwen3-1.7b-8bit": "https://github.com/anhvule/cairn/releases/download/model-weights-v1/qwen3-1.7b-8bit.tar"
+  },
+  "managedAssetPackIDs": {
+    "qwen3-1.7b-4bit": "CairnQwen34bit",
+    "qwen3-1.7b-8bit": "CairnQwen38bit"
+  }
+}
