@@ -13,6 +13,13 @@ struct EnrichmentBackend: Sendable {
     static var system: EnrichmentBackend {
         EnrichmentBackend(name: "system", model: SystemLanguageModel.default, budget: .system)
     }
+
+    static var mlxScripted: EnrichmentBackend {
+        EnrichmentBackend(
+            name: "mlx",
+            model: ScriptedModel(enrichment: { _ in enrichmentJSON(title: "MLX", tags: ["tag"]) }),
+            budget: .system)
+    }
 }
 
 /// A title and tags: what a case expects, and what a backend produced.

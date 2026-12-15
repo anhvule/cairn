@@ -1,0 +1,2 @@
+backend,prompt,ttft_ms,tokens_per_sec,peak_memory_mb,thermal_state,battery_level
+mlx,placeholder,0,0,0,nominal,1.0
