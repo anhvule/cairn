@@ -1,0 +1,20 @@
+{
+  "offerings": [
+    {
+      "id": "qwen3-1.7b-4bit",
+      "displayName": "Qwen3 1.7B (4-bit)",
+      "downloadBytes": 1015021568,
+      "estimatedMemoryBytes": 1100000000,
+      "assetPackID": null,
+      "downloadURL": null
+    },
+    {
+      "id": "qwen3-1.7b-8bit",
+      "displayName": "Qwen3 1.7B (8-bit)",
+      "downloadBytes": 1915748352,
+      "estimatedMemoryBytes": 1900000000,
+      "assetPackID": null,
+      "downloadURL": null
+    }
+  ]
+}

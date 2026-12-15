@@ -343,6 +343,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_BAAppGroupID = group.dev.anhvule.cairn;
+				INFOPLIST_KEY_BAHasManagedAssetPacks = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";
@@ -372,6 +374,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_BAAppGroupID = group.dev.anhvule.cairn;
+				INFOPLIST_KEY_BAHasManagedAssetPacks = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";

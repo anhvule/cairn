@@ -1,12 +1,12 @@
 import CairnCore
 import SwiftUI
 
-/// Experimental toggles: Ask retrieval ([#13](https://github.com/anhvule/cairn/issues/13)), embedder ([#17](https://github.com/anhvule/cairn/issues/17)), and language model ([#16](https://github.com/anhvule/cairn/issues/16)).
+/// Experimental toggles: Ask retrieval ([#13](https://github.com/anhvule/cairn/issues/13)), embedder ([#17](https://github.com/anhvule/cairn/issues/17)), and language model ([#16](https://github.com/anhvule/cairn/issues/16), [#19](https://github.com/anhvule/cairn/issues/19)).
 struct AdvancedSettingsView: View {
     @Bindable var engine: CairnEngine
     @State private var backend = LanguageModelBackend.stored
-    @State private var mlxFolder = MLXLanguageModelLoader.shared.selectedFolderName ?? ""
     @State private var embedder = EmbedderChoice.stored
+    @State private var weights = ModelWeightsManager.live
 
     var body: some View {
         Form {
@@ -39,20 +39,17 @@ struct AdvancedSettingsView: View {
                 }
                 .onChange(of: backend) {
                     LanguageModelBackend.stored = backend
+                    MLXLanguageModelLoader.shared.refresh()
                 }
-                if backend == .mlx {
-                    TextField("Model folder under Documents/models/", text: $mlxFolder)
-                    Button("Save MLX folder name") {
-                        UserDefaults.standard.set(mlxFolder, forKey: "cairn.mlx-model-folder")
-                        MLXLanguageModelLoader.shared.refresh()
-                    }
-                    Text("Copy a quantized model folder from the Mac (see playground/spike-15-mlx-loop). Restart the app after switching backends.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+            }
+            if backend == .mlx {
+                ModelWeightsView(manager: weights)
             }
         }
         .navigationTitle("Advanced")
-        .onAppear { MLXLanguageModelLoader.shared.refresh() }
+        .onAppear {
+            weights.refreshInstalled()
+            MLXLanguageModelLoader.shared.refresh()
+        }
     }
 }
