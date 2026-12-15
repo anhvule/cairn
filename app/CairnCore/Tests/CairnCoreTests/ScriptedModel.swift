@@ -1,6 +1,7 @@
 import CairnCore
 import Foundation
 import FoundationModels
+import os
 
 /// A language model that replays a script instead of running inference
 /// (decision 0004). A `LanguageModelSession` can't tell it apart from a real one.
@@ -16,9 +17,15 @@ struct ScriptedModel: LanguageModel {
         case lookUpTogether([String])
         /// Answers without looking anything up.
         case guess(String)
+        /// Throws context overflow once, then answers.
+        case overflowThenText(String)
+        /// One string per session request, in order.
+        case sequentialText([String])
     }
 
     let reply: Reply
+    let overflowAttempts = OverflowAttempts()
+    let sequentialRequests = RequestCounter()
     /// Runs before each text fragment is sent, so a test can pace the stream.
     let beforeFragment: @Sendable () async -> Void
 
@@ -96,6 +103,15 @@ struct ScriptedModel: LanguageModel {
                         id: "call-1", name: "lookUpNotes",
                         action: .appendArguments(arguments, tokenCount: 1))))
                 }
+            case .overflowThenText(let text):
+                if model.overflowAttempts.bump() == 1 {
+                    throw Failure.contextOverflow.error
+                }
+                await channel.send(.response(action: .appendText(text, tokenCount: 1)))
+            case .sequentialText(let texts):
+                let index = model.sequentialRequests.bump() - 1
+                let text = texts[min(index, texts.count - 1)]
+                await channel.send(.response(action: .appendText(text, tokenCount: 1)))
             }
         }
 
@@ -124,6 +140,26 @@ struct ScriptedModel: LanguageModel {
 }
 
 /// A structured reply, as the model would send it.
+final class RequestCounter: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock(initialState: 0)
+    func bump() -> Int {
+        lock.withLock { state in
+            state += 1
+            return state
+        }
+    }
+}
+
+final class OverflowAttempts: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock(initialState: 0)
+    func bump() -> Int {
+        lock.withLock { state in
+            state += 1
+            return state
+        }
+    }
+}
+
 func enrichmentJSON(title: String = "A title", tags: [String] = [], summary: String = "A summary.") -> String {
     let data = try! JSONSerialization.data(withJSONObject: ["title": title, "tags": tags, "summary": summary])
     return String(decoding: data, as: UTF8.self)

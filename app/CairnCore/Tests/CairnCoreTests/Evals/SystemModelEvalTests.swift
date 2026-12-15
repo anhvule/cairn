@@ -6,7 +6,7 @@ import Testing
 
 /// Compiled into the package tests, for a simulator, and into the app-hosted
 /// CairnEvals target, which a phone needs.
-@Suite("Enrichment evals on the system model")
+@Suite("Model evals on the system model")
 struct SystemModelEvalTests {
     /// Set by `TEST_RUNNER_CAIRN_EVALS=1 xcodebuild test …`.
     private static var isRequested: Bool {
@@ -30,5 +30,17 @@ struct SystemModelEvalTests {
         #expect(result.errors.inferenceFailureCount == 0)
         #expect(result.errors.evaluatorFailureCount == 0)
         #expect(evaluation.produced.withLock { $0.count } == EnrichmentCase.all.count)
+    }
+
+    @Test("Ask over the sample questions", .enabled(if: Self.isRequested), .timeLimit(.minutes(15)))
+    func askSystemModel() async throws {
+        try #require(SystemLanguageModel.default.availability == .available)
+        try #require(SystemLanguageModel.default.contextSize > 0)
+        let evaluation = AskEvaluation(backend: .system, cases: AskCase.all)
+        let result = try await evaluation.run()
+        print(evaluation.report(result))
+        #expect(result.errors.inferenceFailureCount == 0)
+        #expect(result.errors.evaluatorFailureCount == 0)
+        #expect(evaluation.produced.withLock { $0.count } == AskCase.all.count)
     }
 }

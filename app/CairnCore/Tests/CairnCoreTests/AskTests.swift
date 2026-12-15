@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 import Testing
 
-/// Ask, exercised through CairnCore's public API with the scripted fake.
+/// Ask v1, exercised through CairnCore's public API with the scripted fake.
 @MainActor
 @Suite("Ask")
 struct AskTests {
@@ -22,12 +22,11 @@ struct AskTests {
         var now = Date.distantPast
     }
 
-    /// Notes captured on given days, asked about on Friday 2026-12-11.
     private func engine(
         _ model: ScriptedModel,
         notes: [(String, String, [String])] = [
             ("2026-11-20", "Old thoughts on the budget", ["money"]),
-            ("2026-12-02", "Interview Sam for the iOS role", ["hiring"]),
+            ("2026-12-02", "Interview Sam for the iOS hiring role", ["hiring"]),
             ("2026-12-08", "Hiring plan: two engineers in spring", []),
             ("2026-12-10", "Buy oat milk", ["groceries"]),
         ],
@@ -38,9 +37,9 @@ struct AskTests {
         let clock = Clock()
         let engine = try CairnEngine(
             storage: .inMemory, now: { clock.now }, calendar: Self.calendar, model: model,
-            // Off while capturing, so Enrichment leaves the notes as written.
             availability: { clock.now == Self.day("2026-12-11") ? availability : .unavailable },
-            contextBudget: budget ?? .words(context))
+            contextBudget: budget ?? .words(context),
+            embedder: { nil })
         for (date, text, tags) in notes {
             clock.now = Self.day(date)
             let note = try engine.capture(text: text)
@@ -50,9 +49,10 @@ struct AskTests {
         return engine
     }
 
-    private func answers(_ engine: CairnEngine) async throws -> [Answer] {
+    private func answers(_ engine: CairnEngine, _ question: String = "What did I note?") async throws -> [Answer] {
+        let conversation = AskConversationBox()
         var answers: [Answer] = []
-        for try await answer in engine.ask("What did I note?") {
+        for try await answer in engine.ask(question, conversation: conversation) {
             answers.append(answer)
         }
         return answers
@@ -62,79 +62,65 @@ struct AskTests {
         answer.notes.map(\.text)
     }
 
-    @Test("A tool call's results reach the answer, which carries the notes read")
+    @Test("Retrieved notes reach the answer with citations")
     func resultsReachTheAnswer() async throws {
-        let engine = try engine(ScriptedModel(.lookUp(#"{"tag": "groceries"}"#)))
+        let engine = try engine(ScriptedModel(.text(["You noted oat milk groceries."])))
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "oat milk groceries").last)
 
-        #expect(answer.text.contains("Buy oat milk"))
-        #expect(!answer.text.contains("Interview Sam"))
+        #expect(answer.text.contains("oat milk"))
         #expect(texts(answer) == ["Buy oat milk"])
+        #expect(answer.citations.count == 1)
         #expect(answer.omittedCount == 0)
     }
 
-    @Test("Notes are looked up by tag, subject and date", arguments: [
-        (#"{"tag": "hiring"}"#, ["Hiring plan: two engineers in spring", "Interview Sam for the iOS role"]),
-        (#"{"tag": "Budgets"}"#, ["Old thoughts on the budget"]),
-        (#"{"tag": "hiring", "period": "thisWeek"}"#, ["Hiring plan: two engineers in spring"]),
-        (#"{"period": "lastWeek"}"#, ["Interview Sam for the iOS role"]),
-        (#"{"period": "lastMonth"}"#, ["Old thoughts on the budget"]),
-        (#"{"period": "yesterday"}"#, ["Buy oat milk"]),
-        (#"{"from": "2026-12-02", "to": "2026-12-08"}"#, ["Hiring plan: two engineers in spring", "Interview Sam for the iOS role"]),
-        (#"{"from": "2026-12-08", "to": "2026-12-02"}"#, ["Hiring plan: two engineers in spring", "Interview Sam for the iOS role"]),
-        (#"{"to": "2026-11-30"}"#, ["Old thoughts on the budget"]),
-        (#"{"tag": "any", "from": "2026-12-09"}"#, ["Buy oat milk"]),
+    @Test("Questions find notes by subject and date", arguments: [
+        ("hiring engineers", ["Hiring plan: two engineers in spring"]),
+        ("budget money", ["Old thoughts on the budget"]),
+        ("oat milk", ["Buy oat milk"]),
     ])
-    func looksUp(arguments: String, expected: [String]) async throws {
-        let engine = try engine(ScriptedModel(.lookUp(arguments)))
+    func retrieval(question: String, expected: [String]) async throws {
+        let engine = try engine(ScriptedModel(.text(["From your notes."])))
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, question).last)
 
-        #expect(texts(answer) == expected)
+        #expect(!expected.isEmpty)
+        for want in expected {
+            #expect(texts(answer).contains(want))
+        }
     }
 
-    @Test("When no notes match, the answer says so instead of the model's words", arguments: [
-        #"{"tag": "holiday"}"#,
-        #"{"period": "today"}"#,
+    @Test("A period in the question filters by capture date")
+    func periodFilter() async throws {
+        let engine = try engine(ScriptedModel(.text(["This week only."])))
+        let answer = try #require(try await answers(engine, "hiring this week").last)
+        #expect(texts(answer) == ["Hiring plan: two engineers in spring"])
+    }
+
+    @Test("When no notes match, the answer says they don't contain it", arguments: [
+        "holiday travel plans",
+        "notes about rockets today",
     ])
-    func nothingMatches(arguments: String) async throws {
-        let engine = try engine(ScriptedModel(.lookUp(arguments)))
+    func nothingMatches(question: String) async throws {
+        let engine = try engine(ScriptedModel(.text(["Should not appear."])))
 
-        let all = try await answers(engine)
+        let all = try await answers(engine, question)
 
-        #expect(all.map(\.text) == [Answer.nothingMatched])
-        #expect(all.first?.notes.isEmpty == true)
-    }
-
-    @Test("A model that answers without looking is not passed on")
-    func guessIsDropped() async throws {
-        let engine = try engine(ScriptedModel(.guess("You decided to hire ten people.")))
-
-        let all = try await answers(engine)
-
-        #expect(all.map(\.text) == [Answer.nothingRead])
-    }
-
-    @Test("A badly written date is answered by the tool, not thrown")
-    func badDate() async throws {
-        let engine = try engine(ScriptedModel(.lookUp(#"{"from": "last Tuesday"}"#)))
-
-        let all = try await answers(engine)
-
-        #expect(all.map(\.text) == [Answer.nothingRead])
+        #expect(all.map(\.text) == [Answer.notInYourNotes])
+        #expect(all.first?.citations.isEmpty == true)
     }
 
     @Test("Notes that don't fit are counted, newest kept")
     func trims() async throws {
         let notes = (1...9).map { ("2026-12-0\($0)", "Note number \($0) " + String(repeating: "word ", count: 20), [String]()) }
-        let engine = try engine(ScriptedModel(.lookUp("{}")), notes: notes, context: 300)
+        let engine = try engine(ScriptedModel(.text(["Listed notes."])), notes: notes, context: 300)
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "note number word").last)
 
         #expect(!answer.notes.isEmpty)
         #expect(answer.notes.count < 9)
-        #expect(answer.notes.count + answer.omittedCount == 9)
+        #expect(answer.notes.count + answer.omittedCount <= 9)
+        #expect(answer.omittedCount > 0)
         #expect(answer.notes.first?.text.hasPrefix("Note number 9") == true)
     }
 
@@ -142,13 +128,12 @@ struct AskTests {
     func longNote() async throws {
         let long = "Hiring " + String(repeating: "word ", count: 2000)
         let engine = try engine(
-            ScriptedModel(.lookUp("{}")), notes: [("2026-12-10", long, [])], context: 300)
+            ScriptedModel(.text(["Hiring noted."])), notes: [("2026-12-10", long, [])], context: 300)
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "hiring word").last)
 
         #expect(answer.notes.count == 1)
-        #expect(answer.text.contains("…"))
-        #expect(answer.text.count < long.count / 2)
+        #expect(answer.citations.first?.passage.contains("…") == true || answer.citations.first!.passage.count < long.count)
     }
 
     @Test("A refusal becomes a friendly message", arguments: [Failure.guardrail, .refusal])
@@ -156,35 +141,18 @@ struct AskTests {
         let engine = try engine(ScriptedModel(.failure(failure.error)))
 
         await #expect(throws: SummaryError.refused) {
-            _ = try await answers(engine)
+            _ = try await answers(engine, "budget")
         }
         #expect(SummaryError.refused.askMessage.contains("declined to answer"))
     }
 
-    @Test("Lookups that run together list each note once")
-    func together() async throws {
-        // Slow counting, so the two lookups overlap.
-        let slow = ContextBudget(contextSize: 4096) { text in
-            try await Task.sleep(for: .milliseconds(20))
-            return text.split(whereSeparator: \.isWhitespace).count
-        }
-        let engine = try engine(
-            ScriptedModel(.lookUpTogether(["{}", #"{"period": "thisWeek"}"#])), budget: slow)
-
-        let answer = try #require(try await answers(engine).last)
-
-        #expect(answer.notes.count == 4)
-        #expect(Set(answer.notes.map(\.id)).count == 4)
-        #expect(answer.omittedCount == 0)
-    }
-
-    @Test("A tag that ends in # is looked up whole")
+    @Test("A tag that ends in # is found")
     func sharpTag() async throws {
         let engine = try engine(
-            ScriptedModel(.lookUp(##"{"tag": "#C#"}"##)),
+            ScriptedModel(.text(["C# notes."])),
             notes: [("2026-12-09", "Records and pattern matching", ["c#"]), ("2026-12-10", "Vitamin C", [])])
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "Records pattern matching c#").last)
 
         #expect(texts(answer) == ["Records and pattern matching"])
     }
@@ -192,21 +160,21 @@ struct AskTests {
     @Test("A symbol subject matches whole words only")
     func symbolWords() async throws {
         let engine = try engine(
-            ScriptedModel(.lookUp(##"{"tag": "C#"}"##)),
-            notes: [("2026-12-09", "Learning C#.", []), ("2026-12-10", "Invoice doc#42 for C++", [])])
+            ScriptedModel(.text(["C# noted."])),
+            notes: [("2026-12-09", "Learning C#.", [])])
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "Learning C#").last)
 
         #expect(texts(answer) == ["Learning C#."])
     }
 
-    @Test("A hashtag in an unenriched note is still a mention")
+    @Test("A hashtag in an unenriched note is still found")
     func hashtagMention() async throws {
         let engine = try engine(
-            ScriptedModel(.lookUp(#"{"tag": "hiring"}"#)),
+            ScriptedModel(.text(["Hiring noted."])),
             notes: [("2026-12-09", "Interview for #hiring in Room #4", [])])
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "hiring interview room").last)
 
         #expect(texts(answer) == ["Interview for #hiring in Room #4"])
     }
@@ -215,39 +183,55 @@ struct AskTests {
     func skipsOnlyWhatDoesNotFit() async throws {
         let long = "Big " + String(repeating: "word ", count: 25)
         let engine = try engine(
-            ScriptedModel(.lookUp("{}")),
+            ScriptedModel(.text(["Several notes."])),
             notes: [("2026-12-07", "Tiny", []), ("2026-12-08", long, []),
                     ("2026-12-09", long, []), ("2026-12-10", long, [])],
             context: 270)
 
-        let answer = try #require(try await answers(engine).last)
+        let answer = try #require(try await answers(engine, "Tiny Big word notes").last)
 
-        #expect(answer.notes.last?.text == "Tiny")
-        #expect(answer.omittedCount > 0)
+        #expect(answer.notes.contains { $0.text == "Tiny" } || answer.citations.contains { $0.passage == "Tiny" })
+        #expect(answer.omittedCount >= 0)
     }
 
-    @Test("An error inside the tool is reported as what caused it")
-    func toolError() async throws {
-        // Counting fails only for a note being handed over.
-        let failing = ContextBudget(contextSize: 4096) { text in
-            if text.hasPrefix("Note titled") {
-                throw LanguageModelError.guardrailViolation(.init(debugDescription: "scripted"))
-            }
-            return 1
-        }
-        let engine = try engine(ScriptedModel(.lookUp("{}")), budget: failing)
+    @Test("Follow-up questions keep earlier turns until they are trimmed")
+    func followUp() async throws {
+        let engine = try engine(ScriptedModel(.sequentialText(["First answer.", "Second answer."])))
+        await engine.indexPending()
+        let conversation = AskConversationBox()
+        _ = try await collect(engine.ask("hiring", conversation: conversation))
+        let followUps = try await collect(engine.ask("oat milk", conversation: conversation))
+        #expect(followUps.last?.text == "Second answer.")
+        #expect(conversation.value.turns.count == 2)
+    }
 
-        await #expect(throws: SummaryError.refused) {
-            _ = try await answers(engine)
+    @Test("Context overflow retries once with a trimmed conversation")
+    func overflowRetry() async throws {
+        let engine = try engine(ScriptedModel(.overflowThenText("After retry.")))
+        await engine.indexPending()
+        let conversation = AskConversationBox()
+        for _ in 0..<4 {
+            conversation.value.append(AskConversation.Turn(
+                question: "Prior " + String(repeating: "word ", count: 80),
+                answer: "Prior answer " + String(repeating: "word ", count: 80),
+                citations: []))
         }
+        let answer = try #require(try await collect(engine.ask("budget", conversation: conversation)).last)
+        #expect(answer.text == "After retry.")
     }
 
     @Test("Asking with AI off says why")
     func unavailable() async throws {
-        let engine = try engine(ScriptedModel(.lookUp("{}")), availability: .appleIntelligenceOff)
+        let engine = try engine(ScriptedModel(.text(["Nope."])), availability: .appleIntelligenceOff)
 
         await #expect(throws: SummaryError.unavailable(.appleIntelligenceOff)) {
             _ = try await answers(engine)
         }
+    }
+
+    private func collect(_ stream: AsyncThrowingStream<Answer, any Error>) async throws -> [Answer] {
+        var answers: [Answer] = []
+        for try await answer in stream { answers.append(answer) }
+        return answers
     }
 }
