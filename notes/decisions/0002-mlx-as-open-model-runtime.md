@@ -16,7 +16,7 @@ MLX Swift:
 - Memory works well on Apple silicon.
 - iOS 27 provides `MLXLanguageModel`, which plugs into Foundation Models' `LanguageModel` protocol, so it can swap in for Apple's model.
 
-The others are covered in the week 7 one-page comparison instead.
+The others are covered in the week 7 one-page comparison instead: [On-device runtimes Cairn did not build with](../concepts/on-device-runtimes.md).
 
 ## Consequences
 - No hands-on experience with GGUF or cross-platform runtimes. Fine, because the goal is to stay an iOS engineer rather than move into mobile ML engineering.
