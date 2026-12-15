@@ -47,6 +47,9 @@ public final class CairnEngine {
     @ObservationIgnored private var searchIndex: SearchIndex
     @ObservationIgnored private let embedderFactory: () -> (any Embedder)?
 
+    /// Ask retrieval experiment: Cairn's index (default) or Spotlight search tool.
+    public var askRetrievalBackend: AskRetrievalBackend = .cairnIndex
+
     /// Turns an image file into the text visible in it.
     public typealias Recognizer = @Sendable (URL) async throws -> String
 
@@ -128,6 +131,7 @@ public final class CairnEngine {
         self.now = now
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
+        reindexSpotlight()
         scheduleTranscription()
         scheduleRecognition()
         scheduleEnrichment()
@@ -146,6 +150,7 @@ public final class CairnEngine {
 
         let note = try insert(NoteRecord(id: UUID(), text: trimmed, createdAt: now()))
         searchIndex.scheduleIndex(notes: [note])
+        SpotlightIndex.index(note: note)
         scheduleEnrichment()
         return note
     }
@@ -216,6 +221,7 @@ public final class CairnEngine {
             try? FileManager.default.removeItem(at: image)
         }
         searchIndex.remove(noteID: id)
+        SpotlightIndex.remove(noteID: id)
         var descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         guard let record = try context.fetch(descriptor).first else { return }
@@ -310,7 +316,10 @@ public final class CairnEngine {
             }
         }
         attempts[id] = nil
-        searchIndex.scheduleIndex(notes: notes.filter { $0.id == id })
+        if let updated = notes.first(where: { $0.id == id }) {
+            SpotlightIndex.index(note: updated)
+            searchIndex.scheduleIndex(notes: [updated])
+        }
         scheduleEnrichment()
     }
 
@@ -362,6 +371,7 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
+            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
@@ -406,12 +416,18 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
+            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
         return true
     }
 
+    private func reindexSpotlight() {
+        for note in notes where !note.text.isEmpty {
+            SpotlightIndex.index(note: note)
+        }
+    }
     // MARK: - Search
 
     /// Waits until every note that can be indexed has been.
@@ -651,6 +667,19 @@ public final class CairnEngine {
         return AsyncThrowingStream { continuation in
             let task = Task { @MainActor in
                 do {
+                    if askRetrievalBackend == .spotlightTool {
+                        for try await answer in spotlightAnswerStream(
+                            to: question,
+                            conversation: conversation.value,
+                            today: today,
+                            using: model,
+                            recordTurn: { turn in conversation.value.append(turn) }
+                        ) {
+                            continuation.yield(answer)
+                        }
+                        continuation.finish()
+                        return
+                    }
                     let offered = try await budget.offeredTags(allTags)
                     let tagLine = offered.isEmpty ? "none yet" : offered.joined(separator: ", ")
                     let pack = try await AskRetrieval.pack(

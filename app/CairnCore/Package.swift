@@ -8,7 +8,13 @@ let package = Package(
         .library(name: "CairnCore", targets: ["CairnCore"]),
     ],
     targets: [
-        .target(name: "CairnCore"),
+        .target(
+            name: "CairnCore",
+            linkerSettings: [
+                .linkedFramework("CoreSpotlight"),
+                .linkedFramework("_CoreSpotlight_FoundationModels"),
+            ]
+        ),
         .testTarget(
             name: "CairnCoreTests",
             dependencies: ["CairnCore"],
