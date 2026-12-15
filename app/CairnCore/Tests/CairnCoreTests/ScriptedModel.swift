@@ -15,6 +15,10 @@ struct ScriptedModel: LanguageModel {
         case lookUp(String)
         /// Like `lookUp`, with several calls in one turn.
         case lookUpTogether([String])
+        /// Looks notes up, then runs `OCRTool`, then answers.
+        case lookUpThenOCR(lookup: String, ocr: String, answer: String)
+        /// Runs `OCRTool`, then answers (Ask v1 retrieval already packed notes).
+        case ocrThenText(ocr: String, answer: String)
         /// Answers without looking anything up.
         case guess(String)
         /// Throws context overflow once, then answers.
@@ -112,18 +116,42 @@ struct ScriptedModel: LanguageModel {
                 let index = model.sequentialRequests.bump() - 1
                 let text = texts[min(index, texts.count - 1)]
                 await channel.send(.response(action: .appendText(text, tokenCount: 1)))
+            case .lookUpThenOCR(let lookup, let ocr, let answer):
+                let outputs = Self.toolOutputs(in: request)
+                if outputs.isEmpty {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-1", name: "lookUpNotes",
+                        action: .appendArguments(lookup, tokenCount: 1))))
+                } else if outputs.count == 1 {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-ocr", name: "OCRTool",
+                        action: .appendArguments(ocr, tokenCount: 1))))
+                } else {
+                    await channel.send(.response(action: .appendText(answer, tokenCount: 1)))
+                }
+            case .ocrThenText(let ocr, let answer):
+                let outputs = Self.toolOutputs(in: request)
+                if outputs.isEmpty {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-ocr", name: "OCRTool",
+                        action: .appendArguments(ocr, tokenCount: 1))))
+                } else {
+                    await channel.send(.response(action: .appendText(answer, tokenCount: 1)))
+                }
             }
         }
 
         private static func toolOutput(in request: LanguageModelExecutorGenerationRequest) -> String? {
-            for entry in request.transcript.reversed() {
-                if case .toolOutput(let output) = entry {
-                    return output.segments.compactMap { segment in
-                        if case .text(let text) = segment { text.content } else { nil }
-                    }.joined()
-                }
+            toolOutputs(in: request).last
+        }
+
+        private static func toolOutputs(in request: LanguageModelExecutorGenerationRequest) -> [String] {
+            request.transcript.compactMap { entry in
+                guard case .toolOutput(let output) = entry else { return nil }
+                return output.segments.compactMap { segment in
+                    if case .text(let text) = segment { text.content } else { nil }
+                }.joined()
             }
-            return nil
         }
 
         private static func lastPrompt(in request: LanguageModelExecutorGenerationRequest) -> String {

@@ -671,6 +671,7 @@ public final class CairnEngine {
                         today: today,
                         tagLine: tagLine,
                         budget: budget,
+                        recognize: recognize,
                         using: model,
                         recordTurn: { turn in conversation.value.append(turn) }
                     ) {

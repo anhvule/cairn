@@ -65,6 +65,7 @@ General sources: 3Blue1Brown's *Neural networks* and *Transformers* videos, and 
   - `tokenCount(for:)` on the phone: 17 for a 67-character sentence, 161 for 679 characters (that sentence ten times), 69 for a two-field `@Generable` schema. [Probe](playground/spike-3-language-model/README.md).
   - The iOS 27.2 simulator reported 4096, so don't take limits from the simulator.
 - **Image `Attachment` on AFM 3 Core:** may need Core Advanced. Test in week 3.
+  - **Not checked on the 15 Pro Max yet (2026-12-15).** Ask uses Vision's text from `OCRTool` on the image file instead of prompt attachments.
 - **Foundation Models adapters:** deprecated. The toolkit doesn't work with OS 27. Out of scope.
 - **Core ML:** now for non-neural models only. Neural models use **Core AI**.
 - **MLX Swift LLM packages:** moved to [`ml-explore/mlx-swift-lm`](https://github.com/ml-explore/mlx-swift-lm) (3.33.0 at time of writing). Its `MLXFoundationModels` module needs the iOS 27 SDK.

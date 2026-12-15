@@ -46,6 +46,7 @@ func answerStream(
     today: String,
     tagLine: String,
     budget: ContextBudget,
+    recognize: @escaping CairnEngine.Recognizer,
     using model: any LanguageModel,
     recordTurn: @escaping @Sendable (AskConversation.Turn) -> Void
 ) -> AsyncThrowingStream<Answer, any Error> {
@@ -64,9 +65,10 @@ func answerStream(
                 let instructions = """
                     You answer a person's question about their own private notes. Use only the note \
                     excerpts below. Cite every note you rely on by writing its note-id in square \
-                    brackets, for example [note-id: \(pack.citations[0].noteID.uuidString)]. If the \
-                    excerpts do not answer the question, say clearly that your notes don't contain \
-                    the answer. Answer in the language of the question, in a few sentences.
+                    brackets, for example [note-id: \(pack.citations[0].noteID.uuidString)]. For photo \
+                    notes, you may call OCRTool when the question is about what is visible in the \
+                    image. If the excerpts do not answer the question, say clearly that your notes \
+                    don't contain the answer. Answer in the language of the question, in a few sentences.
 
                     Today is \(today).
                     Tags in use: \(tagLine)
@@ -83,6 +85,8 @@ func answerStream(
                     omittedCount: pack.omittedCount,
                     budget: budget,
                     model: model,
+                    allNotes: notes,
+                    recognize: recognize,
                     retried: false,
                     continuation: continuation,
                     recordTurn: recordTurn
@@ -109,6 +113,8 @@ private func streamAnswer(
     omittedCount: Int,
     budget: ContextBudget,
     model: any LanguageModel,
+    allNotes: [Note],
+    recognize: @escaping CairnEngine.Recognizer,
     retried: Bool,
     continuation: AsyncThrowingStream<Answer, any Error>.Continuation,
     recordTurn: @escaping @Sendable (AskConversation.Turn) -> Void
@@ -116,7 +122,11 @@ private func streamAnswer(
     let history = conversation.promptSection
     let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     do {
-        let session = LanguageModelSession(model: model, instructions: instructions)
+        let session = LanguageModelSession(
+            model: model,
+            tools: [NoteOCRTool(notes: allNotes, recognize: recognize)],
+            instructions: instructions
+        )
         var latest: Answer?
         for try await snapshot in session.streamResponse(to: prompt) {
             guard !snapshot.content.isEmpty, snapshot.content != latest?.text else { continue }
@@ -152,6 +162,8 @@ private func streamAnswer(
             omittedCount: omittedCount,
             budget: budget,
             model: model,
+            allNotes: allNotes,
+            recognize: recognize,
             retried: true,
             continuation: continuation,
             recordTurn: recordTurn

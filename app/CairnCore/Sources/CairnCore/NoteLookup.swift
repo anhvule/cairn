@@ -140,7 +140,8 @@ actor NoteLookup {
         }
         let tags = note.tags.isEmpty ? "" : "\nTags: \(note.tags.joined(separator: ", "))"
         let date = DateRange(calendar: calendar, now: now).written(note.createdAt)
-        return "Note titled \"\(note.name)\"\nWritten: \(date)\(tags)\n\(body)"
+        let kind = note.imageURL == nil ? "" : "\nThis is a photo note; use OCRTool on it when the question is about the image.\n"
+        return "Note titled \"\(note.name)\"\(kind)\nWritten: \(date)\(tags)\n\(body)"
     }
 
     /// The subject asked for, or `nil` when the model filled the field with nothing.
