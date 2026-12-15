@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private struct AskRoute: Hashable {}
+private struct AdvancedRoute: Hashable {}
 
 struct NoteListView: View {
     let engine: CairnEngine
@@ -99,6 +100,9 @@ struct NoteListView: View {
             .navigationDestination(for: AskRoute.self) { _ in
                 AskView(engine: engine, session: ask)
             }
+            .navigationDestination(for: AdvancedRoute.self) { _ in
+                AdvancedSettingsView(engine: engine)
+            }
             .onChange(of: path.isEmpty) {
                 if path.isEmpty {
                     ask.reset()
@@ -112,6 +116,10 @@ struct NoteListView: View {
                     .accessibilityIdentifier("ask-tab")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink(value: AdvancedRoute()) {
+                        Label("Advanced", systemImage: "gearshape")
+                    }
+                    .accessibilityIdentifier("advanced-settings")
                     Button {
                         showScanner = true
                     } label: {
