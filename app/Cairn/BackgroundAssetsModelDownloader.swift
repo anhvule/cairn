@@ -96,8 +96,6 @@ final class BackgroundAssetsModelDownloader: ModelWeightsDownloading, @unchecked
 
 enum BackgroundAssetsConfiguration {
     static let appGroupID = "group.dev.anhvule.cairn"
-    /// Hosted Background Assets manifest (weights archives linked from here, not in git).
-    static let manifestURL = URL(string: "https://raw.githubusercontent.com/anhvule/cairn/main/app/ModelWeights/hosted-manifest.json")!
 }
 
 @MainActor

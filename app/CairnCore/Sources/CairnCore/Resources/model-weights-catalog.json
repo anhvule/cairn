@@ -5,7 +5,7 @@
       "displayName": "Qwen3 1.7B (4-bit)",
       "downloadBytes": 1015021568,
       "estimatedMemoryBytes": 1100000000,
-      "assetPackID": "CairnQwen34bit",
+      "assetPackID": null,
       "downloadURL": null
     },
     {
@@ -13,7 +13,7 @@
       "displayName": "Qwen3 1.7B (8-bit)",
       "downloadBytes": 1915748352,
       "estimatedMemoryBytes": 1900000000,
-      "assetPackID": "CairnQwen38bit",
+      "assetPackID": null,
       "downloadURL": null
     }
   ]

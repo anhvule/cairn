@@ -33,10 +33,14 @@ public final class ModelWeightsManager {
     }
 
     public func canDownload(_ offering: ModelWeightsOffering) -> Bool {
-        activeDownloadID == nil && blockReason(for: offering) == nil && !installedIDs.contains(offering.id)
+        offering.hasDownloadSource
+            && activeDownloadID == nil
+            && blockReason(for: offering) == nil
+            && !installedIDs.contains(offering.id)
     }
 
     public func download(_ offering: ModelWeightsOffering) async {
+        guard offering.hasDownloadSource else { return }
         if let reason = blockReason(for: offering) {
             lastError = reason
             return

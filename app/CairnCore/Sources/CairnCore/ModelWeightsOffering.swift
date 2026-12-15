@@ -42,6 +42,13 @@ public struct ModelWeightsOffering: Codable, Sendable, Identifiable, Hashable {
         self.assetPackID = assetPackID
         self.downloadURL = downloadURL
     }
+
+    /// True when a managed asset pack ID or self-hosted archive URL is configured in the catalog.
+    public var hasDownloadSource: Bool {
+        assetPackID != nil || downloadURL != nil
+    }
+
+    public static let unpublishedArchiveMessage = "The weight archive is not published yet."
 }
 
 public struct ModelWeightsCatalog: Sendable {

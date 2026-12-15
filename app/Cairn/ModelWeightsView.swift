@@ -62,6 +62,10 @@ private struct ModelWeightsRow: View {
                 Text(block)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } else if !offering.hasDownloadSource {
+                Text(ModelWeightsOffering.unpublishedArchiveMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             } else if manager.activeDownloadID == offering.id {
                 ProgressView(value: manager.downloadProgress) {
                     Text("Downloading…")

@@ -12,6 +12,25 @@ struct ModelWeightsTests {
         #expect(ids.contains("qwen3-1.7b-8bit"))
         let four = catalog.offerings.first { $0.id == "qwen3-1.7b-4bit" }
         #expect(four?.estimatedMemoryBytes == 1_100_000_000)
+        #expect(catalog.offerings.allSatisfy { !$0.hasDownloadSource })
+    }
+
+    @Test("Unpublished catalog row does not start a download")
+    @MainActor
+    func unpublishedDoesNotDownload() async {
+        let offering = ModelWeightsOffering(
+            id: "qwen3-1.7b-4bit",
+            displayName: "Qwen3 1.7B (4-bit)",
+            downloadBytes: 100,
+            estimatedMemoryBytes: 1_000
+        )
+        let tracker = TrackingModelWeightsDownloader()
+        let manager = ModelWeightsManager(downloader: tracker, offerings: [offering])
+        #expect(!offering.hasDownloadSource)
+        #expect(!manager.canDownload(offering))
+        await manager.download(offering)
+        #expect(tracker.downloadCallCount == 0)
+        #expect(!ModelWeightsStore.isInstalled(offering.id))
     }
 
     @Test("RAM policy blocks models above 45% of physical memory")
@@ -35,7 +54,8 @@ struct ModelWeightsTests {
             id: "qwen3-1.7b-4bit",
             displayName: "Test",
             downloadBytes: 16,
-            estimatedMemoryBytes: 1_000
+            estimatedMemoryBytes: 1_000,
+            downloadURL: URL(string: "https://example.test/weights")
         )
         let manager = ModelWeightsManager(
             downloader: FixtureModelWeightsDownloader(fixtureRoot: temp),
@@ -66,5 +86,18 @@ struct ModelWeightsTests {
         #expect(!manager.canDownload(huge))
         await manager.download(huge)
         #expect(!ModelWeightsStore.isInstalled("too-big"))
+    }
+}
+
+private final class TrackingModelWeightsDownloader: ModelWeightsDownloading, @unchecked Sendable {
+    private(set) var downloadCallCount = 0
+
+    func download(
+        _ offering: ModelWeightsOffering,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> URL {
+        downloadCallCount += 1
+        progress(1)
+        return ModelWeightsStore.folder(for: offering.id)
     }
 }
