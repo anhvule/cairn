@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 private struct AskRoute: Hashable {}
 private struct AdvancedRoute: Hashable {}
+private struct BenchmarkRoute: Hashable {}
 
 struct NoteListView: View {
     let engine: CairnEngine
@@ -103,6 +104,9 @@ struct NoteListView: View {
             .navigationDestination(for: AdvancedRoute.self) { _ in
                 AdvancedSettingsView(engine: engine)
             }
+            .navigationDestination(for: BenchmarkRoute.self) { _ in
+                BenchmarkView(engine: engine)
+            }
             .onChange(of: path.isEmpty) {
                 if path.isEmpty {
                     ask.reset()
@@ -120,6 +124,10 @@ struct NoteListView: View {
                         Label("Advanced", systemImage: "gearshape")
                     }
                     .accessibilityIdentifier("advanced-settings")
+                    NavigationLink(value: BenchmarkRoute()) {
+                        Label("Benchmark", systemImage: "gauge.with.dots.needle.67percent")
+                    }
+                    .accessibilityIdentifier("benchmark-tab")
                     Button {
                         showScanner = true
                     } label: {
