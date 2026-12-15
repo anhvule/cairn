@@ -37,7 +37,6 @@ struct NoteFieldsView: View {
                 .accessibilityIdentifier("tag-field")
         }
         Section {
-            // A note without words has nothing to enrich.
             if !note.text.isEmpty {
                 EnrichmentStatusView(status: note.enrichment)
             }

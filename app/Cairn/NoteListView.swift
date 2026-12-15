@@ -1,8 +1,8 @@
 import CairnCore
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Ask screen on the navigation stack, which also holds notes.
 private struct AskRoute: Hashable {}
 
 struct NoteListView: View {
@@ -13,13 +13,14 @@ struct NoteListView: View {
     @State private var captureError: String?
     @State private var isRecording = false
     @State private var isImporting = false
-    /// The tag the list is filtered by, if any.
     @State private var tag: String?
     @State private var path = NavigationPath()
     @State private var ask = AskSession()
     @State private var searchQuery = ""
     @State private var searchResults: [SearchResult] = []
     @State private var searchTask: Task<Void, Never>?
+    @State private var photo: PhotosPickerItem?
+    @State private var showScanner = false
 
     private var shownNotes: [Note] {
         tag.map(engine.notes(tagged:)) ?? engine.notes
@@ -98,7 +99,6 @@ struct NoteListView: View {
             .navigationDestination(for: AskRoute.self) { _ in
                 AskView(engine: engine, session: ask)
             }
-            // Back on the list means Ask is closed.
             .onChange(of: path.isEmpty) {
                 if path.isEmpty {
                     ask.reset()
@@ -111,8 +111,18 @@ struct NoteListView: View {
                     }
                     .accessibilityIdentifier("ask-tab")
                 }
-                if !engine.tags.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showScanner = true
+                    } label: {
+                        Label("Scan document", systemImage: "doc.viewfinder")
+                    }
+                    .accessibilityIdentifier("scan-button")
+                    PhotosPicker(selection: $photo, matching: .images) {
+                        Label("Photo", systemImage: "photo")
+                    }
+                    .accessibilityIdentifier("photo-button")
+                    if !engine.tags.isEmpty {
                         Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
                             Picker("Tag", selection: $tag) {
                                 Text("All notes").tag(String?.none)
@@ -125,24 +135,33 @@ struct NoteListView: View {
                     }
                 }
             }
-            // A tag that no note carries any more can't stay selected.
             .onChange(of: engine.tags) {
                 if let tag, !engine.tags.contains(tag) {
                     self.tag = nil
                 }
             }
+            .onChange(of: photo) {
+                guard let photo else { return }
+                Task { await importPhoto(photo) }
+            }
         }
         .sheet(isPresented: $isRecording) {
-            // The new note has no tags yet; a filter would hide it.
             RecordView(engine: engine) { tag = nil }
+        }
+        .sheet(isPresented: $showScanner) {
+            DocumentScannerView(
+                onScan: { url in
+                    showScanner = false
+                    captureImage(at: url)
+                },
+                onCancel: { showScanner = false }
+            )
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio]) { result in
             importAudio(result)
         }
-        // On the stack, so it keeps running while a note is open.
         .task { await engine.monitorAvailability() }
         .onChange(of: scenePhase) {
-            // Coming back from Settings shouldn't wait for the next poll.
             if scenePhase == .active {
                 engine.refreshAvailability()
             }
@@ -152,7 +171,6 @@ struct NoteListView: View {
     private func importAudio(_ result: Result<URL, any Error>) {
         do {
             let url = try result.get()
-            // Files outside the app's container can only be read inside this scope.
             let isScoped = url.startAccessingSecurityScopedResource()
             defer {
                 if isScoped { url.stopAccessingSecurityScopedResource() }
@@ -181,12 +199,34 @@ struct NoteListView: View {
         }
     }
 
+    private func importPhoto(_ item: PhotosPickerItem) async {
+        defer { photo = nil }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else { return }
+            let url = FileManager.default.temporaryDirectory
+                .appending(path: "pick-\(UUID().uuidString).jpg")
+            try data.write(to: url)
+            captureImage(at: url)
+        } catch {
+            captureError = "Couldn't import that photo: \(error.localizedDescription)"
+        }
+    }
+
+    private func captureImage(at url: URL) {
+        do {
+            try engine.capture(image: url)
+            captureError = nil
+            tag = nil
+        } catch {
+            captureError = "Couldn't save that image: \(error.localizedDescription)"
+        }
+    }
+
     private func capture() {
         do {
             try engine.capture(text: draft)
             draft = ""
             captureError = nil
-            // The new note has no tags yet; a filter would hide it.
             tag = nil
         } catch CaptureError.emptyText {
             captureError = nil
@@ -227,6 +267,8 @@ private struct NoteRow: View {
             }
             if let status = note.transcription, note.text.isEmpty {
                 TranscriptionStatusView(status: status)
+            } else if let status = note.ocr, note.text.isEmpty {
+                OCRStatusView(status: status)
             } else {
                 Text(note.text)
                     .lineLimit(2)
@@ -248,11 +290,16 @@ private struct NoteRow: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Voice note")
                 }
+                if note.imageURL != nil {
+                    Image(systemName: "photo")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Photo note")
+                }
                 Text(note.createdAt, format: .dateTime.day().month().hour().minute())
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                // A note without words has nothing to enrich.
                 if !note.text.isEmpty {
                     EnrichmentStatusView(status: note.enrichment)
                 }

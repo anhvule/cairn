@@ -34,7 +34,7 @@ struct MigrationTests {
     }
 
     @Test("Notes saved by version 2 keep their Enrichment, as notes without audio")
-    func v2ToV3() throws {
+    func v2ToV4() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "Cairn.store")
@@ -66,19 +66,21 @@ struct MigrationTests {
             isTitleEdited: true, enrichment: .done)])
     }
 
-    @Test("Notes saved by version 3 open under version 4 with chunk storage available")
+    @Test("Notes saved by version 3 open under version 4 with chunk storage and no image")
     func v3ToV4() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "Cairn.store")
         let id = UUID()
-        let createdAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let createdAt = Date(timeIntervalSince1970: 1_950_000_000)
         do {
             let schema = Schema(versionedSchema: SchemaV3.self)
             let container = try ModelContainer(
                 for: schema, configurations: ModelConfiguration(schema: schema, url: url))
             let context = ModelContext(container)
-            let record = SchemaV3.NoteRecord(id: id, text: "Searchable note", createdAt: createdAt)
+            let record = SchemaV3.NoteRecord(id: id, text: "Heard words", createdAt: createdAt)
+            record.audioFile = "clip.m4a"
+            record.transcriptionStatus = "done"
             record.status = "done"
             context.insert(record)
             try context.save()
@@ -92,6 +94,11 @@ struct MigrationTests {
             embedder: { FakeEmbedder() }
         )
 
-        #expect(engine.notes == [Note(id: id, text: "Searchable note", createdAt: createdAt, enrichment: .done)])
+        #expect(engine.notes.count == 1)
+        #expect(engine.notes.first?.id == id)
+        #expect(engine.notes.first?.text == "Heard words")
+        #expect(engine.notes.first?.imageURL == nil)
+        #expect(engine.notes.first?.audioURL != nil)
+        #expect(engine.notes.first?.enrichment == .done)
     }
 }

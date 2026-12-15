@@ -12,7 +12,10 @@ let package = Package(
         .testTarget(
             name: "CairnCoreTests",
             dependencies: ["CairnCore"],
-            resources: [.process("Device/voice-note.m4a")]
+            resources: [
+                .process("Device/voice-note.m4a"),
+                .process("Device/fixture-document.png"),
+            ]
         ),
     ]
 )

@@ -344,7 +344,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Cairn reads text from photos you pick as notes on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -371,7 +373,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Cairn reads text from photos you pick as notes on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

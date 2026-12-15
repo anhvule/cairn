@@ -83,7 +83,8 @@ enum SchemaV3: VersionedSchema {
     }
 }
 
-/// Version 4 adds semantic-search chunks. Notes from version 3 migrate unchanged.
+/// Version 4 adds semantic-search chunks and photo notes. Notes from version 3
+/// migrate unchanged, without chunks or an image until they are indexed or captured.
 enum SchemaV4: VersionedSchema {
     static let versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] { [NoteRecord.self, ChunkRecord.self] }
@@ -99,9 +100,14 @@ enum SchemaV4: VersionedSchema {
         var titleEdited: Bool = false
         var tagsEdited: Bool = false
         var summaryEdited: Bool = false
+        /// An `EnrichmentStatus` raw value.
         var status: String = "pending"
         var audioFile: String?
         var transcriptionStatus: String?
+        /// The image's name in the store's image directory.
+        var imageFile: String?
+        /// An `OCRStatus` raw value.
+        var ocrStatus: String?
         var textEdited: Bool = false
 
         init(id: UUID, text: String, createdAt: Date) {
@@ -155,7 +161,7 @@ enum CairnMigrationPlan: SchemaMigrationPlan {
 }
 
 extension Note {
-    init(_ record: NoteRecord, audioDirectory: URL) {
+    init(_ record: NoteRecord, audioDirectory: URL, imageDirectory: URL) {
         self.init(
             id: record.id,
             text: record.text,
@@ -171,6 +177,10 @@ extension Note {
                 audioDirectory.appending(path: $0, directoryHint: .notDirectory)
             },
             transcription: record.transcriptionStatus.flatMap(TranscriptionStatus.init),
+            imageURL: record.imageFile.map {
+                imageDirectory.appending(path: $0, directoryHint: .notDirectory)
+            },
+            ocr: record.ocrStatus.flatMap(OCRStatus.init),
             isTextEdited: record.textEdited
         )
     }

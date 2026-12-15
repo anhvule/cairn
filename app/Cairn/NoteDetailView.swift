@@ -4,20 +4,17 @@ import SwiftUI
 /// One note: its text, its Enrichment, and a live summary on request.
 struct NoteDetailView: View {
     let engine: CairnEngine
-    /// The note as it was opened; `note` follows later changes.
     let opened: Note
 
     private var note: Note {
         engine.notes.first { $0.id == opened.id } ?? opened
     }
 
-    /// Counts requests; each new value starts a summary, and leaving cancels it.
     @State private var request = 0
     @State private var isSummarizing = false
     @State private var summary = ""
     @State private var failure: String?
     @State private var saveError: String?
-    /// Held here, not in its row, which scrolls away.
     @State private var playback = Playback()
 
     var body: some View {
@@ -27,6 +24,11 @@ struct NoteDetailView: View {
                     AudioPlayerView(playback: playback, url: audio)
                 }
                 transcript
+            } else if let image = note.imageURL {
+                Section("Image") {
+                    NoteImageView(url: image)
+                }
+                extractedText
             } else {
                 Section {
                     Text(note.text)
@@ -38,15 +40,12 @@ struct NoteDetailView: View {
                 liveSummary
             }
         }
-        .navigationTitle(note.title ?? (note.audioURL == nil ? "Note" : "Voice note"))
+        .navigationTitle(note.title ?? detailTitle)
         .navigationBarTitleDisplayMode(.inline)
-        // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
             failure = nil
         }
-        // A summary of words that have since been corrected is out of date.
         .onChange(of: note.text) {
-            // Zero also cancels a summary of the old words that is still arriving.
             request = 0
             isSummarizing = false
             summary = ""
@@ -56,7 +55,15 @@ struct NoteDetailView: View {
             guard request > 0 else { return }
             await summarize()
         }
-        .onDisappear { playback.pause() }
+        .onDisappear {
+            if note.audioURL != nil { playback.pause() }
+        }
+    }
+
+    private var detailTitle: String {
+        if note.audioURL != nil { return "Voice note" }
+        if note.imageURL != nil { return "Photo note" }
+        return "Note"
     }
 
     private var transcript: some View {
@@ -76,6 +83,32 @@ struct NoteDetailView: View {
                     save { try engine.retryTranscription(of: note.id) }
                 }
                 .accessibilityIdentifier("transcribe-button")
+            }
+            if let saveError {
+                Text(saveError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var extractedText: some View {
+        Section("Text") {
+            if let status = note.ocr, status != .done {
+                OCRStatusView(status: status)
+            }
+            EditableText(
+                prompt: note.ocr == .pending ? "Or type it yourself" : "No text",
+                value: note.text,
+                identifier: "note-text-field"
+            ) { text in
+                save { try engine.setText(text, of: note.id) }
+            }
+            if note.ocr?.canRetry == true, !note.isTextEdited {
+                Button("Read text again") {
+                    save { try engine.retryOCR(of: note.id) }
+                }
+                .accessibilityIdentifier("ocr-button")
             }
             if let saveError {
                 Text(saveError)
@@ -147,8 +180,6 @@ struct NoteDetailView: View {
 
     private func message(for error: SummaryError) -> String {
         switch error {
-        // Shown only while there is no availability notice: the model can fail
-        // this way while the system still reports it as available.
         case .unavailable: "The on-device model isn't ready yet. Try again in a moment."
         case .busy: "The model is busy. Try again in a moment."
         case .tooLong: "This note is too long to summarize."
