@@ -88,7 +88,7 @@ public final class CairnEngine {
         contextBudget: ContextBudget = .system,
         retryDelay: Duration = .seconds(30),
         transcribe: @escaping Transcriber = Transcription.onDevice,
-        embedder: @escaping () -> (any Embedder)? = { NLEmbedder() },
+        embedder: @escaping () -> (any Embedder)? = { EmbedderChoice.makeEmbedder() },
         recognize: @escaping Recognizer = OCR.onDevice
     ) throws {
         self.transcribe = transcribe
@@ -433,6 +433,13 @@ public final class CairnEngine {
     /// Waits until every note that can be indexed has been.
     public func indexPending() async {
         await searchIndex.index(notes: notes)
+    }
+
+    /// Switches the semantic embedder and rebuilds the index ([#17](https://github.com/anhvule/cairn/issues/17)).
+    public func setEmbedderChoice(_ choice: EmbedderChoice) {
+        EmbedderChoice.stored = choice
+        let embedder = EmbedderChoice.makeEmbedder() ?? FakeEmbedder(id: choice.rawValue, version: "missing")
+        searchIndex.replaceEmbedder(embedder, notes: notes)
     }
 
     /// Ranks notes that match `query`, with the best passage in each.

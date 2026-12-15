@@ -1,11 +1,12 @@
 import CairnCore
 import SwiftUI
 
-/// Experimental toggles: Ask retrieval backend ([#13](https://github.com/anhvule/cairn/issues/13)) and language model ([#16](https://github.com/anhvule/cairn/issues/16)).
+/// Experimental toggles: Ask retrieval ([#13](https://github.com/anhvule/cairn/issues/13)), embedder ([#17](https://github.com/anhvule/cairn/issues/17)), and language model ([#16](https://github.com/anhvule/cairn/issues/16)).
 struct AdvancedSettingsView: View {
     @Bindable var engine: CairnEngine
     @State private var backend = LanguageModelBackend.stored
     @State private var mlxFolder = MLXLanguageModelLoader.shared.selectedFolderName ?? ""
+    @State private var embedder = EmbedderChoice.stored
 
     var body: some View {
         Form {
@@ -16,6 +17,19 @@ struct AdvancedSettingsView: View {
                 }
             } footer: {
                 Text("Spotlight compares Apple's index with Cairn's semantic search. Default stays on Cairn.")
+            }
+            Section("Semantic search") {
+                Picker("Embedder", selection: $embedder) {
+                    ForEach(EmbedderChoice.allCases, id: \.self) { choice in
+                        Text(choice.displayName).tag(choice)
+                    }
+                }
+                .onChange(of: embedder) {
+                    engine.setEmbedderChoice(embedder)
+                }
+                Text("Place the converted Core ML package at Documents/embeddings/sentence.mlpackage. Steps are in python/README.md.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             Section("Language model") {
                 Picker("Backend", selection: $backend) {
