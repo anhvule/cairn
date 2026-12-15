@@ -10,12 +10,14 @@ struct CairnApp: App {
             switch launch {
             case .ready(let engine):
                 NoteListView(engine: engine)
+                    .dynamicTypeSize(.xSmall ... .accessibility5)
             case .failed(let message):
                 ContentUnavailableView(
                     "Cairn can't open your notes",
                     systemImage: "exclamationmark.triangle",
                     description: Text(message)
                 )
+                .dynamicTypeSize(.xSmall ... .accessibility5)
             }
         }
     }

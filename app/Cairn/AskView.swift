@@ -24,6 +24,7 @@ struct AskView: View {
                             ask()
                         }
                     }
+                    .accessibilityLabel("Question about your notes")
                     .accessibilityIdentifier("ask-field")
                 Button(action: ask) {
                     if session.isAnswering {
@@ -36,6 +37,7 @@ struct AskView: View {
                     }
                 }
                 .disabled(!session.canAsk || engine.availability != .available)
+                .accessibilityLabel(session.isAnswering ? "Answering" : "Ask")
                 .accessibilityIdentifier("ask-button")
             }
             if let failure = session.failure {
@@ -49,6 +51,10 @@ struct AskView: View {
                 Section("Answer") {
                     Text(answer.text)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(
+                            session.isAnswering ? "Answer is being generated." : answer.text)
                         .accessibilityIdentifier("answer-text")
                 }
                 if !answer.citations.isEmpty {
@@ -66,6 +72,7 @@ struct AskView: View {
                                         .lineLimit(2)
                                 }
                             }
+                            .accessibilityLabel("Cited note, \(note?.name ?? "Note")")
                             .accessibilityIdentifier("answer-citation")
                         }
                     } header: {
@@ -85,8 +92,13 @@ struct AskView: View {
                 Button("New conversation", systemImage: "arrow.counterclockwise") {
                     session.reset()
                 }
+                .accessibilityLabel("New conversation")
                 .accessibilityIdentifier("ask-new-conversation")
             }
+        }
+        .onChange(of: session.isAnswering) { wasAnswering, isAnswering in
+            guard wasAnswering, !isAnswering, let text = session.answer?.text, !text.isEmpty else { return }
+            AccessibilityNotification.Announcement("Answer ready. \(text)").post()
         }
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {

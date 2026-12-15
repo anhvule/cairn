@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 private struct AskRoute: Hashable {}
 private struct AdvancedRoute: Hashable {}
 private struct BenchmarkRoute: Hashable {}
-private struct AdvancedRoute: Hashable {}
+private struct PrivacyRoute: Hashable {}
 
 struct NoteListView: View {
     let engine: CairnEngine
@@ -40,14 +40,17 @@ struct NoteListView: View {
                     TextField("New note", text: $draft)
                         .submitLabel(.done)
                         .onSubmit(capture)
+                        .accessibilityLabel("New note")
                         .accessibilityIdentifier("capture-field")
                     Button("Record a voice note", systemImage: "mic") {
                         isRecording = true
                     }
+                    .accessibilityLabel("Record a voice note")
                     .accessibilityIdentifier("record-button")
                     Button("Import audio", systemImage: "square.and.arrow.down") {
                         isImporting = true
                     }
+                    .accessibilityLabel("Import audio")
                     .accessibilityIdentifier("import-button")
                     if let captureError {
                         Text(captureError)
@@ -92,6 +95,7 @@ struct NoteListView: View {
             }
             .accessibilityIdentifier("note-list")
             .searchable(text: $searchQuery, prompt: "Search notes")
+            .accessibilityInputLabels(["Search notes"])
             .onChange(of: searchQuery) {
                 runSearch()
             }
@@ -108,8 +112,8 @@ struct NoteListView: View {
             .navigationDestination(for: BenchmarkRoute.self) { _ in
                 BenchmarkView(engine: engine)
             }
-            .navigationDestination(for: AdvancedRoute.self) { _ in
-                AdvancedSettingsView(engine: engine)
+            .navigationDestination(for: PrivacyRoute.self) { _ in
+                PrivacyView()
             }
             .onChange(of: path.isEmpty) {
                 if path.isEmpty {
@@ -121,9 +125,14 @@ struct NoteListView: View {
                     NavigationLink(value: AskRoute()) {
                         Label("Ask", systemImage: "bubble.left.and.text.bubble.right")
                     }
+                    .accessibilityLabel("Ask about your notes")
                     .accessibilityIdentifier("ask-tab")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink(value: PrivacyRoute()) {
+                        Label("Privacy", systemImage: "hand.raised")
+                    }
+                    .accessibilityLabel("Privacy, what runs on your device")
                     NavigationLink(value: AdvancedRoute()) {
                         Label("Advanced", systemImage: "gearshape")
                     }
@@ -137,10 +146,12 @@ struct NoteListView: View {
                     } label: {
                         Label("Scan document", systemImage: "doc.viewfinder")
                     }
+                    .accessibilityLabel("Scan document")
                     .accessibilityIdentifier("scan-button")
                     PhotosPicker(selection: $photo, matching: .images) {
                         Label("Photo", systemImage: "photo")
                     }
+                    .accessibilityLabel("Add photo note")
                     .accessibilityIdentifier("photo-button")
                     if !engine.tags.isEmpty {
                         Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
@@ -151,6 +162,7 @@ struct NoteListView: View {
                                 }
                             }
                         }
+                        .accessibilityLabel("Filter notes by tag")
                         .accessibilityIdentifier("tag-filter")
                     }
                 }
@@ -272,6 +284,7 @@ private struct SearchHitRow: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .accessibilityLabel("Search result, \(hit.note.name)")
         .accessibilityIdentifier("search-hit")
     }
 }
