@@ -17,6 +17,15 @@ struct AskBackend: Sendable {
             budget: .system,
             embedder: { NLEmbedder() })
     }
+
+    /// Scripted replies stand in for MLX on simulators ([#16](https://github.com/anhvule/cairn/issues/16)).
+    static var mlxScripted: AskBackend {
+        AskBackend(
+            name: "mlx",
+            model: ScriptedModel(.lookUpTogether([])),
+            budget: .system,
+            embedder: { NLEmbedder() })
+    }
 }
 
 struct AskOutcome: Codable, Sendable {

@@ -39,8 +39,12 @@ private enum Launch {
         #if DEBUG
         // Hosting a test run must never open, or migrate, the person's notes.
         let isTestHost = NSClassFromString("XCTestCase") != nil
+        MLXLanguageModelLoader.shared.refresh()
+        let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
+        let model = LanguageModelBackend.makeModel(backend)
         let engine = try CairnEngine(
             storage: isTestHost ? .inMemory : .onDisk,
+            model: model,
             availability: DebugAvailability.provider() ?? { .system },
             contextBudget: DebugAvailability.contextBudget()
         )
@@ -51,7 +55,9 @@ private enum Launch {
         }
         return engine
         #else
-        return try CairnEngine()
+        MLXLanguageModelLoader.shared.refresh()
+        let model = LanguageModelBackend.makeModel(LanguageModelBackend.stored)
+        return try CairnEngine(model: model)
         #endif
     }
 }
