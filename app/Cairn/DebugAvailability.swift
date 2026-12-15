@@ -17,6 +17,11 @@ enum DebugAvailability {
         return budget
     }
 
+    static func languageModelBackend() -> LanguageModelBackend? {
+        guard let raw = UserDefaults.standard.string(forKey: "cairn-language-model-backend") else { return nil }
+        return LanguageModelBackend(rawValue: raw)
+    }
+
     @MainActor
     static func provider() -> (@MainActor () -> ModelAvailability)? {
         let defaults = UserDefaults.standard

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 private struct AskRoute: Hashable {}
 private struct AdvancedRoute: Hashable {}
 private struct BenchmarkRoute: Hashable {}
+private struct AdvancedRoute: Hashable {}
 
 struct NoteListView: View {
     let engine: CairnEngine
@@ -106,6 +107,9 @@ struct NoteListView: View {
             }
             .navigationDestination(for: BenchmarkRoute.self) { _ in
                 BenchmarkView(engine: engine)
+            }
+            .navigationDestination(for: AdvancedRoute.self) { _ in
+                AdvancedSettingsView(engine: engine)
             }
             .onChange(of: path.isEmpty) {
                 if path.isEmpty {

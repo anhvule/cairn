@@ -82,7 +82,7 @@ public enum BenchmarkRunner {
         engine.refreshAvailability()
         guard engine.availability == .available else { return [] }
         var results: [BenchmarkSample] = []
-        let backend = "system"
+        let backend = LanguageModelBackend.stored.rawValue
         let prompts = sustained
             ? Array(repeating: BenchmarkSuite.prompts, count: 6).flatMap { $0 }
             : BenchmarkSuite.prompts
