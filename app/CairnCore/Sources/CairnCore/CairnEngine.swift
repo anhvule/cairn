@@ -44,6 +44,9 @@ public final class CairnEngine {
     @ObservationIgnored private var transcriptionRun: Task<Void, Never>?
     @ObservationIgnored private var transcriptionRetryAt: ContinuousClock.Instant?
 
+    @ObservationIgnored private var searchIndex: SearchIndex
+    @ObservationIgnored private let embedderFactory: () -> (any Embedder)?
+
     /// Where `Storage.onDisk` keeps the store: Application Support/Cairn/Cairn.store.
     public nonisolated static var defaultStoreURL: URL {
         URL.applicationSupportDirectory
@@ -62,6 +65,7 @@ public final class CairnEngine {
     ///   - retryDelay: how long to wait before retrying notes a busy model left pending.
     ///   - transcribe: turns a voice note's audio into text. The app uses the
     ///     on-device transcriber.
+    ///   - embedder: builds the semantic search embedder, if any. Tests inject a fake.
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
@@ -70,9 +74,11 @@ public final class CairnEngine {
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
         contextBudget: ContextBudget = .system,
         retryDelay: Duration = .seconds(30),
-        transcribe: @escaping Transcriber = Transcription.onDevice
+        transcribe: @escaping Transcriber = Transcription.onDevice,
+        embedder: @escaping () -> (any Embedder)? = { NLEmbedder() }
     ) throws {
         self.transcribe = transcribe
+        embedderFactory = embedder
         self.model = model
         self.calendar = calendar
         self.contextBudget = contextBudget
@@ -80,7 +86,7 @@ public final class CairnEngine {
         self.enricher = Enricher(model: model, budget: contextBudget)
         self.retryDelay = retryDelay
         self.availability = availability()
-        let schema = Schema(versionedSchema: SchemaV3.self)
+        let schema = Schema(versionedSchema: SchemaV4.self)
         let configuration: ModelConfiguration
         switch storage {
         case .inMemory:
@@ -101,8 +107,11 @@ public final class CairnEngine {
         )
         context = ModelContext(container)
         context.autosaveEnabled = false
+        let embedder = embedder() ?? FakeEmbedder()
+        searchIndex = try SearchIndex(context: context, embedder: embedder)
         self.now = now
         try reloadNotes()
+        searchIndex.scheduleIndex(notes: notes)
         scheduleTranscription()
         scheduleEnrichment()
     }
@@ -119,6 +128,7 @@ public final class CairnEngine {
         guard !trimmed.isEmpty else { throw CaptureError.emptyText }
 
         let note = try insert(NoteRecord(id: UUID(), text: trimmed, createdAt: now()))
+        searchIndex.scheduleIndex(notes: [note])
         scheduleEnrichment()
         return note
     }
@@ -151,6 +161,20 @@ public final class CairnEngine {
         }
         scheduleTranscription()
         return note
+    }
+
+    /// Removes a note from the store, search and enrichment queues.
+    public func delete(_ id: Note.ID) throws {
+        if let audio = notes.first(where: { $0.id == id })?.audioURL {
+            try? FileManager.default.removeItem(at: audio)
+        }
+        searchIndex.remove(noteID: id)
+        var descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        guard let record = try context.fetch(descriptor).first else { return }
+        context.delete(record)
+        try context.save()
+        notes.removeAll { $0.id == id }
     }
 
     /// Saves a new note and publishes it.
@@ -217,6 +241,7 @@ public final class CairnEngine {
             }
         }
         attempts[id] = nil
+        searchIndex.scheduleIndex(notes: notes.filter { $0.id == id })
         scheduleEnrichment()
     }
 
@@ -267,8 +292,24 @@ public final class CairnEngine {
             transcriptionRetryAt = .now + retryDelay
             return false
         }
+        if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
+            searchIndex.scheduleIndex(notes: [updated])
+        }
         scheduleEnrichment()
         return true
+    }
+
+    // MARK: - Search
+
+    /// Waits until every note that can be indexed has been.
+    public func indexPending() async {
+        await searchIndex.index(notes: notes)
+    }
+
+    /// Ranks notes that match `query`, with the best passage in each.
+    public func search(_ query: String, limit: Int = 20) async throws -> [SearchResult] {
+        let semantic = embedderFactory() != nil
+        return try await searchIndex.search(query, notes: notes, limit: limit, semanticAllowed: semantic)
     }
 
     /// Reads the model's availability again.

@@ -17,9 +17,16 @@ struct NoteListView: View {
     @State private var tag: String?
     @State private var path = NavigationPath()
     @State private var ask = AskSession()
+    @State private var searchQuery = ""
+    @State private var searchResults: [SearchResult] = []
+    @State private var searchTask: Task<Void, Never>?
 
     private var shownNotes: [Note] {
         tag.map(engine.notes(tagged:)) ?? engine.notes
+    }
+
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -49,6 +56,20 @@ struct NoteListView: View {
                         AvailabilityNoticeView(notice: notice)
                     }
                 }
+                if isSearching {
+                    Section("Search") {
+                        if searchResults.isEmpty {
+                            Text("No matching notes.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(searchResults) { hit in
+                                NavigationLink(value: hit.note) {
+                                    SearchHitRow(hit: hit)
+                                }
+                            }
+                        }
+                    }
+                }
                 Section {
                     if let tag {
                         Button {
@@ -66,6 +87,10 @@ struct NoteListView: View {
                 }
             }
             .accessibilityIdentifier("note-list")
+            .searchable(text: $searchQuery, prompt: "Search notes")
+            .onChange(of: searchQuery) {
+                runSearch()
+            }
             .navigationTitle("Cairn")
             .navigationDestination(for: Note.self) { note in
                 NoteDetailView(engine: engine, opened: note)
@@ -140,6 +165,22 @@ struct NoteListView: View {
         }
     }
 
+    private func runSearch() {
+        searchTask?.cancel()
+        let query = searchQuery
+        guard isSearching else {
+            searchResults = []
+            return
+        }
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            let hits = (try? await engine.search(query)) ?? []
+            guard !Task.isCancelled else { return }
+            searchResults = hits
+        }
+    }
+
     private func capture() {
         do {
             try engine.capture(text: draft)
@@ -152,6 +193,26 @@ struct NoteListView: View {
         } catch {
             captureError = "Couldn't save this note: \(error.localizedDescription)"
         }
+    }
+}
+
+private struct SearchHitRow: View {
+    let hit: SearchResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hit.note.title ?? String(hit.note.text.prefix(60)))
+                .font(.headline)
+            Text(hit.passage)
+                .font(.subheadline)
+                .lineLimit(3)
+            if hit.isKeyword {
+                Text("Keyword match")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("search-hit")
     }
 }
 
