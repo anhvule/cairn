@@ -33,6 +33,7 @@ struct NoteDetailView: View {
                 Section {
                     Text(note.text)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             NoteFieldsView(engine: engine, note: note)

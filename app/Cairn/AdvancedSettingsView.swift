@@ -1,10 +1,11 @@
 import CairnCore
 import SwiftUI
 
-<<<<<<< HEAD
-/// Experimental toggles, including Ask retrieval backend ([#13](https://github.com/anhvule/cairn/issues/13)).
+/// Experimental toggles: Ask retrieval backend ([#13](https://github.com/anhvule/cairn/issues/13)) and language model ([#16](https://github.com/anhvule/cairn/issues/16)).
 struct AdvancedSettingsView: View {
     @Bindable var engine: CairnEngine
+    @State private var backend = LanguageModelBackend.stored
+    @State private var mlxFolder = MLXLanguageModelLoader.shared.selectedFolderName ?? ""
 
     var body: some View {
         Form {
@@ -16,16 +17,6 @@ struct AdvancedSettingsView: View {
             } footer: {
                 Text("Spotlight compares Apple's index with Cairn's semantic search. Default stays on Cairn.")
             }
-        }
-        .navigationTitle("Advanced")
-=======
-struct AdvancedSettingsView: View {
-    @Bindable var engine: CairnEngine
-    @State private var backend = LanguageModelBackend.stored
-    @State private var mlxFolder = MLXLanguageModelLoader.shared.selectedFolderName ?? ""
-
-    var body: some View {
-        Form {
             Section("Language model") {
                 Picker("Backend", selection: $backend) {
                     ForEach(LanguageModelBackend.allCases, id: \.self) { choice in
@@ -49,6 +40,5 @@ struct AdvancedSettingsView: View {
         }
         .navigationTitle("Advanced")
         .onAppear { MLXLanguageModelLoader.shared.refresh() }
->>>>>>> f8a3cf2 (feat(#16): MLX language model backend picker and eval harness)
     }
 }

@@ -54,6 +54,7 @@ struct RecordView: View {
                     Button("Stop and save", systemImage: "stop.circle.fill", action: save)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                        .accessibilityLabel("Stop and save recording")
                         .accessibilityIdentifier("stop-button")
                         .padding()
                 }
