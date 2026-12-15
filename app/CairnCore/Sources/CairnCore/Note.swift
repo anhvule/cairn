@@ -19,7 +19,11 @@ public struct Note: Identifiable, Hashable, Sendable {
     public let audioURL: URL?
     /// Where a voice note's transcript is, or `nil` for other notes.
     public let transcription: TranscriptionStatus?
-    /// True once the person has corrected the text; transcription then leaves it alone.
+    /// The original image, for a photo or scanned note.
+    public let imageURL: URL?
+    /// Where a photo note's OCR is, or `nil` for other notes.
+    public let ocr: OCRStatus?
+    /// True once the person has corrected the text; transcription and OCR leave it alone.
     public let isTextEdited: Bool
 
     /// What to call the note: its title, or the start of its text.
@@ -42,6 +46,8 @@ public struct Note: Identifiable, Hashable, Sendable {
         enrichment: EnrichmentStatus = .pending,
         audioURL: URL? = nil,
         transcription: TranscriptionStatus? = nil,
+        imageURL: URL? = nil,
+        ocr: OCRStatus? = nil,
         isTextEdited: Bool = false
     ) {
         self.id = id
@@ -56,12 +62,14 @@ public struct Note: Identifiable, Hashable, Sendable {
         self.enrichment = enrichment
         self.audioURL = audioURL
         self.transcription = transcription
+        self.imageURL = imageURL
+        self.ocr = ocr
         self.isTextEdited = isTextEdited
     }
 
     /// Whether Enrichment has something to work on and hasn't yet.
     var isReadyForEnrichment: Bool {
-        enrichment == .pending && transcription != .pending && !text.isEmpty
+        enrichment == .pending && transcription != .pending && ocr != .pending && !text.isEmpty
     }
 }
 
@@ -84,6 +92,16 @@ public enum TranscriptionStatus: String, Hashable, Sendable {
     case unsupportedLanguage
     /// This device can't transcribe.
     case unavailable
+    case failed
+}
+
+/// Where a photo note is in text recognition.
+public enum OCRStatus: String, Hashable, Sendable {
+    /// Waiting for Vision, or being worked on.
+    case pending
+    case done
+    /// Vision found no text.
+    case noText
     case failed
 }
 

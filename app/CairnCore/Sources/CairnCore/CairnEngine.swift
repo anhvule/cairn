@@ -47,6 +47,15 @@ public final class CairnEngine {
     @ObservationIgnored private var searchIndex: SearchIndex
     @ObservationIgnored private let embedderFactory: () -> (any Embedder)?
 
+    /// Turns an image file into the text visible in it.
+    public typealias Recognizer = @Sendable (URL) async throws -> String
+
+    @ObservationIgnored private let recognize: Recognizer
+    /// Where photo notes' images are kept, beside the store.
+    @ObservationIgnored private let imageDirectory: URL
+    @ObservationIgnored private var ocrRun: Task<Void, Never>?
+    @ObservationIgnored private var ocrRetryAt: ContinuousClock.Instant?
+
     /// Where `Storage.onDisk` keeps the store: Application Support/Cairn/Cairn.store.
     public nonisolated static var defaultStoreURL: URL {
         URL.applicationSupportDirectory
@@ -66,6 +75,7 @@ public final class CairnEngine {
     ///   - transcribe: turns a voice note's audio into text. The app uses the
     ///     on-device transcriber.
     ///   - embedder: builds the semantic search embedder, if any. Tests inject a fake.
+    ///   - recognize: reads text from a photo note's image. The app uses Vision.
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
@@ -75,10 +85,12 @@ public final class CairnEngine {
         contextBudget: ContextBudget = .system,
         retryDelay: Duration = .seconds(30),
         transcribe: @escaping Transcriber = Transcription.onDevice,
-        embedder: @escaping () -> (any Embedder)? = { NLEmbedder() }
+        embedder: @escaping () -> (any Embedder)? = { NLEmbedder() },
+        recognize: @escaping Recognizer = OCR.onDevice
     ) throws {
         self.transcribe = transcribe
         embedderFactory = embedder
+        self.recognize = recognize
         self.model = model
         self.calendar = calendar
         self.contextBudget = contextBudget
@@ -92,12 +104,16 @@ public final class CairnEngine {
         case .inMemory:
             audioDirectory = FileManager.default.temporaryDirectory
                 .appending(path: "CairnAudio-\(UUID().uuidString)", directoryHint: .isDirectory)
+            imageDirectory = FileManager.default.temporaryDirectory
+                .appending(path: "CairnImages-\(UUID().uuidString)", directoryHint: .isDirectory)
             configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         case .onDisk:
             audioDirectory = Self.audioDirectory(beside: Self.defaultStoreURL)
+            imageDirectory = Self.imageDirectory(beside: Self.defaultStoreURL)
             configuration = try Self.fileConfiguration(schema: schema, url: Self.defaultStoreURL)
         case .file(let url):
             audioDirectory = Self.audioDirectory(beside: url)
+            imageDirectory = Self.imageDirectory(beside: url)
             configuration = try Self.fileConfiguration(schema: schema, url: url)
         }
         container = try ModelContainer(
@@ -113,6 +129,7 @@ public final class CairnEngine {
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
         scheduleTranscription()
+        scheduleRecognition()
         scheduleEnrichment()
     }
 
@@ -163,10 +180,40 @@ public final class CairnEngine {
         return note
     }
 
+    /// Capture: saves a photo or scanned note from an image file and returns it
+    /// at once.
+    @discardableResult
+    public func capture(image source: URL) throws -> Note {
+        let id = UUID()
+        let type = source.pathExtension
+        let name = type.isEmpty ? "\(id.uuidString).jpg" : "\(id.uuidString).\(type)"
+        try FileManager.default.createDirectory(
+            at: imageDirectory, withIntermediateDirectories: true)
+        let copy = imageDirectory.appending(path: name, directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: source, to: copy)
+
+        let record = NoteRecord(id: id, text: "", createdAt: now())
+        record.imageFile = name
+        record.ocrStatus = OCRStatus.pending.rawValue
+        let note: Note
+        do {
+            note = try insert(record)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            throw error
+        }
+        scheduleRecognition()
+        return note
+    }
+
     /// Removes a note from the store, search and enrichment queues.
     public func delete(_ id: Note.ID) throws {
-        if let audio = notes.first(where: { $0.id == id })?.audioURL {
+        guard let existing = notes.first(where: { $0.id == id }) else { return }
+        if let audio = existing.audioURL {
             try? FileManager.default.removeItem(at: audio)
+        }
+        if let image = existing.imageURL {
+            try? FileManager.default.removeItem(at: image)
         }
         searchIndex.remove(noteID: id)
         var descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
@@ -186,7 +233,7 @@ public final class CairnEngine {
             context.rollback()
             throw error
         }
-        let note = Note(record, audioDirectory: audioDirectory)
+        let note = Note(record, audioDirectory: audioDirectory, imageDirectory: imageDirectory)
         // The note is saved. If the refetch fails, still show it rather than
         // reporting a failed save, which would invite a duplicate capture.
         do {
@@ -218,6 +265,23 @@ public final class CairnEngine {
         scheduleTranscription()
     }
 
+    // MARK: - OCR
+
+    public func recognizePending() async {
+        ocrRetryAt = nil
+        scheduleRecognition()
+        await ocrRun?.value
+    }
+
+    public func retryOCR(of id: Note.ID) throws {
+        try update(id) {
+            guard $0.imageFile != nil, !$0.textEdited else { return }
+            $0.ocrStatus = OCRStatus.pending.rawValue
+        }
+        ocrRetryAt = nil
+        scheduleRecognition()
+    }
+
     /// Corrects a note's text, which is what everything else reads from then on.
     /// Enrichment runs again, keeping the fields the person has edited.
     ///
@@ -225,12 +289,17 @@ public final class CairnEngine {
     public func setText(_ text: String, of id: Note.ID) throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let note = notes.first(where: { $0.id == id }), trimmed != note.text else { return }
-        guard !trimmed.isEmpty || note.audioURL != nil else { throw CaptureError.emptyText }
+        guard !trimmed.isEmpty || note.audioURL != nil || note.imageURL != nil else {
+            throw CaptureError.emptyText
+        }
         try update(id) {
             $0.text = trimmed
             $0.textEdited = true
             if $0.transcriptionStatus != nil {
                 $0.transcriptionStatus = TranscriptionStatus.done.rawValue
+            }
+            if $0.ocrStatus != nil {
+                $0.ocrStatus = OCRStatus.done.rawValue
             }
             $0.status = EnrichmentStatus.pending.rawValue
             // What was made from words that are all gone describes nothing.
@@ -299,6 +368,50 @@ public final class CairnEngine {
         return true
     }
 
+    private func scheduleRecognition() {
+        if let ocrRetryAt, ContinuousClock.now < ocrRetryAt { return }
+        guard ocrRun == nil, notes.contains(where: { $0.ocr == .pending }) else { return }
+        ocrRetryAt = nil
+        ocrRun = Task { [weak self] in
+            while await self?.recognizeNextPending() == true {}
+            self?.ocrRun = nil
+        }
+    }
+
+    private func recognizeNextPending() async -> Bool {
+        guard let note = notes.last(where: { $0.ocr == .pending }),
+              let image = note.imageURL
+        else { return false }
+
+        var text: String?
+        let status: OCRStatus
+        do {
+            let read = try await recognize(image)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            text = read
+            status = read.isEmpty ? .noText : .done
+        } catch OCRError.unreadableImage {
+            status = .failed
+        } catch {
+            status = .failed
+        }
+        do {
+            try update(note.id) {
+                guard $0.ocrStatus == OCRStatus.pending.rawValue else { return }
+                if let text { $0.text = text }
+                $0.ocrStatus = status.rawValue
+            }
+        } catch {
+            ocrRetryAt = .now + retryDelay
+            return false
+        }
+        if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
+            searchIndex.scheduleIndex(notes: [updated])
+        }
+        scheduleEnrichment()
+        return true
+    }
+
     // MARK: - Search
 
     /// Waits until every note that can be indexed has been.
@@ -334,6 +447,9 @@ public final class CairnEngine {
             }
             if transcriptionRetryAt != nil {
                 scheduleTranscription()
+            }
+            if ocrRetryAt != nil {
+                scheduleRecognition()
             }
             try? await Task.sleep(for: interval)
         }
@@ -486,7 +602,7 @@ public final class CairnEngine {
             throw error
         }
         if let index = notes.firstIndex(where: { $0.id == id }) {
-            notes[index] = Note(record, audioDirectory: audioDirectory)
+            notes[index] = Note(record, audioDirectory: audioDirectory, imageDirectory: imageDirectory)
         }
     }
 
@@ -578,12 +694,16 @@ public final class CairnEngine {
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         notes = try context.fetch(descriptor).map {
-            Note($0, audioDirectory: audioDirectory)
+            Note($0, audioDirectory: audioDirectory, imageDirectory: imageDirectory)
         }
     }
 
     private static func audioDirectory(beside store: URL) -> URL {
         store.deletingLastPathComponent().appending(path: "Audio", directoryHint: .isDirectory)
+    }
+
+    private static func imageDirectory(beside store: URL) -> URL {
+        store.deletingLastPathComponent().appending(path: "Images", directoryHint: .isDirectory)
     }
 
     private static func fileConfiguration(schema: Schema, url: URL) throws -> ModelConfiguration {
