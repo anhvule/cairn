@@ -229,6 +229,40 @@ struct AskTests {
         }
     }
 
+    @Test("OCRTool reads a photo note's image when the stored text is wrong")
+    func ocrReadsImage() async throws {
+        let clock = Clock()
+        let secret = "Infrastructure spend must drop"
+        let engine = try CairnEngine(
+            storage: .inMemory,
+            now: { clock.now },
+            calendar: Self.calendar,
+            model: ScriptedModel(.ocrThenText(
+                ocr: #"{"noteTitle": "Budget scan"}"#,
+                answer: "The image says infrastructure spend must drop."
+            )),
+            availability: { .available },
+            contextBudget: .words(4096),
+            embedder: { nil },
+            recognize: { _ in secret }
+        )
+        clock.now = Self.day("2026-12-10")
+        let image = FileManager.default.temporaryDirectory
+            .appending(path: "ask-photo-\(UUID().uuidString).jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: image)
+        let note = try engine.capture(image: image)
+        try engine.setTitle("Budget scan", of: note.id)
+        try engine.setTags(["budget"], of: note.id)
+        try engine.setText("budget photo placeholder", of: note.id)
+        clock.now = Self.day("2026-12-11")
+
+        let answer = try #require(try await answers(
+            engine, "What does the budget photo say?").last)
+
+        #expect(answer.text.lowercased().contains("infrastructure"))
+        #expect(answer.notes.map(\.name).contains("Budget scan"))
+    }
+
     private func collect(_ stream: AsyncThrowingStream<Answer, any Error>) async throws -> [Answer] {
         var answers: [Answer] = []
         for try await answer in stream { answers.append(answer) }
