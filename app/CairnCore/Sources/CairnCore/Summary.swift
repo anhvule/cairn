@@ -56,6 +56,8 @@ func summaryStream(
     AsyncThrowingStream { continuation in
         let task = Task {
             do {
+                let signpost = ModelSignpost.begin("SummaryStream")
+                defer { ModelSignpost.end("SummaryStream", id: signpost) }
                 // A session per request: a summary needs no memory of earlier ones.
                 let session = LanguageModelSession(model: model, instructions: """
                     You summarize a person's private note. Reply with only the summary: \
