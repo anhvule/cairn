@@ -1,7 +1,8 @@
 import Foundation
 import os
 
-/// Visible in Instruments → Foundation Models when Cairn calls the language model.
+/// Marks every language model call as an interval, for Instruments' os_signpost
+/// track beside the Foundation Models one. Each call to the model needs one.
 enum ModelSignpost {
     private static let log = OSLog(subsystem: "dev.cairn", category: "LanguageModel")
 

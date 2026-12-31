@@ -67,7 +67,7 @@ final class LargeTextTests: XCTestCase {
     }
 
     @MainActor func testBenchmark() throws {
-        try check(.benchmark, reaching: ["Run suite", "Sustained run (~3 min)"])
+        try check(.benchmark, reaching: ["Run suite (3 passes)", "Sustained run (5 min)"])
     }
 
     @MainActor func testPrivacy() throws { try check(.privacy, reaching: ["privacy-statement"]) }

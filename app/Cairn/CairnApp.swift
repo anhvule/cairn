@@ -11,6 +11,11 @@ struct CairnApp: App {
             case .ready(let engine):
                 NoteListView(engine: engine)
                     .tint(.readableTint)
+            case .benchmark(let engine, let benchmark):
+                NavigationStack {
+                    BenchmarkView(engine: engine, autostart: benchmark)
+                }
+                .tint(.readableTint)
             case .failed(let message):
                 ContentUnavailableView(
                     "Cairn can't open your notes",
@@ -24,12 +29,18 @@ struct CairnApp: App {
 
 private enum Launch {
     case ready(CairnEngine)
+    case benchmark(CairnEngine, BenchmarkLaunch)
     case failed(String)
 
     @MainActor
     init() {
         do {
-            self = .ready(try Self.openEngine())
+            if let benchmark = BenchmarkLaunch() {
+                MLXLanguageModelLoader.shared.refresh()
+                self = .benchmark(try CairnEngine(storage: .inMemory), benchmark)
+            } else {
+                self = .ready(try Self.openEngine())
+            }
         } catch {
             self = .failed(error.localizedDescription)
         }

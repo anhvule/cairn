@@ -32,9 +32,15 @@ struct AdvancedSettingsView: View {
                 .onChange(of: embedder) {
                     engine.setEmbedderChoice(embedder)
                 }
-                Text("Place the converted Core ML package at Documents/embeddings/sentence.mlpackage. Steps are in python/README.md.")
+                if let problem = embedder.problem {
+                    Label(
+                        "\(problem) Until then, search matches words only. Steps are in python/README.md.",
+                        systemImage: "exclamationmark.triangle"
+                    )
                     .font(.footnote)
                     .foregroundStyle(Color.readableSecondary)
+                    .accessibilityIdentifier("embedder-problem")
+                }
             }
             Section(readable: "Language model") {
                 Picker("Backend", selection: $backend) {

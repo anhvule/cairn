@@ -10,23 +10,24 @@ final class SearchIndex {
     }
 
     private let context: ModelContext
-    private var embedder: any Embedder
+    /// Nil when there is none to use; search then matches words only.
+    private var embedder: (any Embedder)?
     private var rows: [Row] = []
     private var indexing: Task<Void, Never>?
 
-    init(context: ModelContext, embedder: any Embedder) throws {
+    init(context: ModelContext, embedder: (any Embedder)?) throws {
         self.context = context
         self.embedder = embedder
         try loadFromStore()
     }
 
-    func uses(embedder: any Embedder) -> Bool {
-        embedder.id == self.embedder.id && embedder.version == self.embedder.version
+    private func uses(_ other: (any Embedder)?) -> Bool {
+        other?.id == embedder?.id && other?.version == embedder?.version
     }
 
-  /// Rebuilds every vector when the embedder identity changes.
-    func replaceEmbedder(_ embedder: any Embedder, notes: [Note]) {
-        guard !uses(embedder: embedder) else { return }
+    /// Rebuilds every vector when the embedder identity changes.
+    func replaceEmbedder(_ embedder: (any Embedder)?, notes: [Note]) {
+        guard !uses(embedder) else { return }
         self.embedder = embedder
         deleteAllChunks()
         rows = []
@@ -47,15 +48,15 @@ final class SearchIndex {
     }
 
     func index(note: Note) async {
-        guard !note.text.isEmpty else {
-            remove(noteID: note.id)
-            return
-        }
         remove(noteID: note.id)
         let pieces = NoteChunker.chunks(in: note.text)
-        guard !pieces.isEmpty else { return }
+        guard let embedder, !note.text.isEmpty, !pieces.isEmpty else { return }
         do {
             let vectors = try await embedder.embed(pieces)
+            // Meanwhile the embedder may have been switched, or another run may
+            // have indexed this note.
+            guard uses(embedder) else { return }
+            remove(noteID: note.id)
             for (passage, vector) in zip(pieces, vectors) {
                 let record = ChunkRecord(
                     id: UUID(),
@@ -86,12 +87,11 @@ final class SearchIndex {
     func search(
         _ query: String,
         notes: [Note],
-        limit: Int,
-        semanticAllowed: Bool
+        limit: Int
     ) async throws -> [SearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        if semanticAllowed, !rows.isEmpty {
+        if let embedder, !rows.isEmpty {
             let vector = try await embedder.embed([trimmed]).first ?? []
             var hits: [(Note, String, Float)] = []
             let byID = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
@@ -115,6 +115,7 @@ final class SearchIndex {
     }
 
     private func loadFromStore() throws {
+        guard let embedder else { return }
         let descriptor = FetchDescriptor<ChunkRecord>()
         let stored = try context.fetch(descriptor)
         guard let first = stored.first else { return }

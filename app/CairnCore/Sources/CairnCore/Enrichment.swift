@@ -68,6 +68,8 @@ struct Enricher: Sendable {
             guard depth < Self.deepestReduction else { throw SummaryError.tooLong }
             var summaries: [String] = []
             for part in parts {
+                let signpost = ModelSignpost.begin("EnrichmentPart")
+                defer { ModelSignpost.end("EnrichmentPart", id: signpost) }
                 let session = LanguageModelSession(model: model, instructions: Self.partInstructions)
                 let summary = try await session.respond(to: "Summarize this part:\n\n\(part)").content
                 guard !summary.isEmpty else { throw SummaryError.failed }
@@ -82,6 +84,8 @@ struct Enricher: Sendable {
             depth += 1
             parts = try await TextSplitter.split(body, limit: limit, tokenCount: budget.tokenCount)
         }
+        let signpost = ModelSignpost.begin("Enrichment")
+        defer { ModelSignpost.end("Enrichment", id: signpost) }
         let session = LanguageModelSession(model: model, instructions: Self.instructions)
         return try await session.respond(
             to: prompt(for: body, tags: tags),

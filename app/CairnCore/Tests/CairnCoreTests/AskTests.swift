@@ -263,6 +263,14 @@ struct AskTests {
         #expect(answer.notes.map(\.name).contains("Budget scan"))
     }
 
+    @Test("The Spotlight experiment answers through the same model")
+    func spotlightBackend() async throws {
+        let engine = try engine(ScriptedModel(.guess("From Spotlight.")))
+        engine.askRetrievalBackend = .spotlightTool
+
+        #expect(try await answers(engine).last?.text == "From Spotlight.")
+    }
+
     private func collect(_ stream: AsyncThrowingStream<Answer, any Error>) async throws -> [Answer] {
         var answers: [Answer] = []
         for try await answer in stream { answers.append(answer) }

@@ -128,6 +128,8 @@ private func streamAnswer(
     let history = conversation.promptSection
     let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     do {
+        let signpost = ModelSignpost.begin("Ask")
+        defer { ModelSignpost.end("Ask", id: signpost) }
         let session = LanguageModelSession(
             model: model,
             tools: [NoteOCRTool(notes: allNotes, recognize: recognize)],

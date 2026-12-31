@@ -199,3 +199,33 @@ extension ContextBudget {
         ContextBudget(contextSize: contextSize) { $0.split(whereSeparator: \.isWhitespace).count }
     }
 }
+
+enum Failure: Sendable {
+    case rateLimited, timeout, concurrentRequests, contextOverflow, guardrail, refusal, unsupportedLanguage, assetsGone, unknown
+
+    var error: any Error {
+        switch self {
+        case .rateLimited:
+            LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "scripted"))
+        case .timeout:
+            LanguageModelError.timeout(.init(debugDescription: "scripted"))
+        case .concurrentRequests:
+            LanguageModelSession.Error.concurrentRequests
+        case .contextOverflow:
+            LanguageModelError.contextSizeExceeded(
+                .init(contextSize: 4096, tokenCount: 5000, debugDescription: "scripted"))
+        case .guardrail:
+            LanguageModelError.guardrailViolation(.init(debugDescription: "scripted"))
+        case .refusal:
+            LanguageModelError.refusal(
+                .init(explanation: "scripted", debugDescription: "scripted"))
+        case .unsupportedLanguage:
+            LanguageModelError.unsupportedLanguageOrLocale(
+                .init(languageCode: "tlh", debugDescription: "scripted"))
+        case .assetsGone:
+            SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "scripted"))
+        case .unknown:
+            URLError(.unknown)
+        }
+    }
+}

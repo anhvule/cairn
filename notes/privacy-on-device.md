@@ -50,7 +50,7 @@ Then open the trace and look for connections under Cairn. The walk uses the memo
 | Text, audio and photo capture | `CairnEngine.capture` | SwiftData and files in the app's own folder |
 | Speech to text | `Transcription.onDevice` | `SpeechAnalyzer`; iOS may download the language's speech model first |
 | Text in photos | `OCR.onDevice` | Vision |
-| Search | `CairnEngine.search` | an index in SwiftData, `NLContextualEmbedding` |
+| Search | `CairnEngine.search` | an index in SwiftData, `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone |
 | Ask, summaries, enrichment | `LanguageModelSession` | the on-device model; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
 | Spotlight | `SpotlightIndex` | the phone's own Spotlight index |
 

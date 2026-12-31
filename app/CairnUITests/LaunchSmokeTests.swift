@@ -11,3 +11,20 @@ final class LaunchSmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["note-list"].exists)
     }
 }
+
+final class EmbedderSettingTests: XCTestCase {
+    @MainActor
+    func testChoosingCoreAIWithoutTheModelSaysTheFileIsMissing() {
+        let app = XCUIApplication()
+        // Overrides the stored choice for this launch only.
+        app.launchArguments = ["-cairn.embedder-choice", "core-ai-sentence"]
+        app.launch()
+
+        XCTAssertTrue(app.buttons["advanced-settings"].waitForExistence(timeout: 10))
+        app.buttons["advanced-settings"].tap()
+
+        let problem = app.staticTexts["embedder-problem"]
+        XCTAssertTrue(problem.waitForExistence(timeout: 10))
+        XCTAssertTrue(problem.label.contains("sentence.aimodel is missing"), problem.label)
+    }
+}
