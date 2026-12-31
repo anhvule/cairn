@@ -49,7 +49,9 @@ struct BenchmarkView: View {
         .onDisappear { run?.cancel() }
         .task {
             engine.refreshAvailability()
-            if let autostart { await autostart.perform(using: measure) }
+            if let autostart, run == nil {
+                run = Task { await autostart.perform(using: measure) }
+            }
         }
     }
 
@@ -102,19 +104,24 @@ private struct BenchmarkResults: View {
 
     var body: some View {
         Section("Speed over time") {
-            Chart(samples) { sample in
-                if let speed = sample.tokensPerSecond {
-                    LineMark(
-                        x: .value("Minutes", sample.elapsedSeconds / 60),
-                        y: .value("Tokens per second", speed)
-                    )
-                    .foregroundStyle(by: .value("Prompt", sample.prompt))
-                    .symbol(by: .value("Prompt", sample.prompt))
+            if samples.contains(where: { $0.tokensPerSecond != nil }) {
+                Chart(samples) { sample in
+                    if let speed = sample.tokensPerSecond {
+                        LineMark(
+                            x: .value("Minutes", sample.elapsedSeconds / 60),
+                            y: .value("Tokens per second", speed)
+                        )
+                        .foregroundStyle(by: .value("Prompt", sample.prompt))
+                        .symbol(by: .value("Prompt", sample.prompt))
+                    }
                 }
+                .chartXAxisLabel("Minutes")
+                .chartYAxisLabel("Tokens per second")
+                .frame(height: 220)
+            } else {
+                Text("No reply so far was long enough to time.")
+                    .foregroundStyle(.secondary)
             }
-            .chartXAxisLabel("Minutes")
-            .chartYAxisLabel("Tokens per second")
-            .frame(height: 220)
             ForEach(BenchmarkTrend.trends(in: samples)) { trend in
                 LabeledContent(trend.prompt) {
                     Text("\(trend.early, format: .number.precision(.fractionLength(1))) → \(trend.late, format: .number.precision(.fractionLength(1))) tok/s (\(trend.change, format: .percent.precision(.fractionLength(0)).sign(strategy: .always())))")
