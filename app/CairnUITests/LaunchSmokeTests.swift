@@ -29,6 +29,37 @@ final class EmbedderSettingTests: XCTestCase {
     }
 }
 
+final class BackendSettingTests: XCTestCase {
+    /// The scripted model stays in use, but the choice itself must be kept.
+    @MainActor
+    func testChoosingABackendIsRememberedWithAScriptedModel() {
+        let app = XCUIApplication()
+        // No backend argument: it would hide what is stored.
+        app.launchArguments = CairnScreen.safeArguments
+        choose("MLX open model", in: app)
+        XCTAssertTrue(app.element("weights-row").waitForExistence(timeout: 10))
+        choose("Apple Intelligence", in: app)
+        XCTAssertFalse(app.element("weights-row").exists)
+    }
+
+    /// Chooses in Advanced, and checks the choice after a relaunch.
+    @MainActor
+    private func choose(_ name: String, in app: XCUIApplication) {
+        app.launch()
+        app.tapControl("advanced-settings")
+        app.element("backend-picker").tap()
+        let option = app.buttons[name].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        option.tap()
+        app.terminate()
+        app.launch()
+        app.tapControl("advanced-settings")
+        let picker = app.element("backend-picker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue("\(picker.label) \(picker.value ?? "")".contains(name), picker.debugDescription)
+    }
+}
+
 final class ScriptedBenchmarkTests: XCTestCase {
     /// MLX never runs on a simulator, so this fails if the screen asks the real
     /// model. Other tests would then pass or fail with the state of Apple's model.

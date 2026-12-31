@@ -1,18 +1,78 @@
-# 0019 Managing downloaded model weights
+# 0019 Downloading the open models
+
+Status: accepted, 2026-12-31. Checked in the simulator. **Not checked on an iPhone.**
 
 ## Decision
 
-MLX weights for **Qwen3 1.7B (4-bit and 8-bit)** are listed in `model-weights-catalog.json` with disk and memory figures from `benchmarks/spike-15/README.md`. Nothing is bundled in the app.
+- **Files:** Qwen3 1.7B in 4-bit and 8-bit, from the public `mlx-community` repositories on Hugging Face. Cairn hosts nothing and bundles nothing. `model-weights-catalog.json` lists four files for each model, with an address pinned to one commit, the size and the SHA-256. Sizes and hashes were computed from downloaded copies.
+- **Background Assets, one download for each file.** iOS does the downloading, so it goes on when Cairn is in the background or closed. A finished file goes to whichever is running: the app, or the `WeightsDownloader` extension. Without the extension iOS deletes it.
+- **A shared inbox.** Both put the file in a folder in the app group. That folder is also the record that somebody wants the model, so a relaunch finds its place from the disk and from iOS's list of downloads. Cancel removes the folder first, so nothing that arrives later is kept.
+- **Checked before it counts.** When all files are there, Cairn compares size and SHA-256, then renames the folder into `Documents/models`. A model is installed whole or not at all. The extension doesn't check: it has little time, and Cairn has to be opened to use the model anyway. So a download that ends in the background is installed when Cairn is next opened.
+- **Memory** shown is the size of the weights plus 650 MB, the same sum that decides whether MLX may load them ([0016](0016-mlx-backend.md)). A model above 45% of the device's RAM can't be downloaded or used, and the row says why.
+- **Space:** a download needs its size plus 500 MB free. A disk that fills up midway is named as the reason.
+- **After a failure** the finished files stay, and Download fetches only the missing ones. "Discard this download" removes them.
+- **Deleting** shows how much was freed. Deleting the model in use goes back to Apple's model.
+- **Mobile data** is allowed. The text beside the button says so.
 
-Until a row has a real **`downloadURL`** or hosted **`assetPackID`** in that catalog, Advanced settings shows download size, estimated memory, and *“The weight archive is not published yet.”* — no Download button and no call into Background Assets.
+## What Background Assets needs in the app
 
-**Safe memory rule:** reject download when `estimatedMemoryBytes` exceeds **45% of `ProcessInfo.processInfo.physicalMemory`** read at runtime. On an 8 GB iPhone 15 Pro Max both catalog models fit; larger estimates are blocked with an explanation in Advanced settings.
+Found by trying, on the iOS 27.3 simulator:
 
-**When a source is configured:** `BackgroundAssetsModelDownloader` uses `AssetPackManager` for managed packs or `BAURLDownload` for a self-hosted archive URL (weight bytes only, never note content). Completed archives land under `Documents/models/<id>` for `MLXLanguageModelLoader`. Until then the Cairn target omits Background Assets Info.plist keys and app-group entitlement so iOS does not probe for hosted asset packs. Shipping a pack or URL also requires adding those plist entries (and a Background Download extension on device for reliable background continuation).
+- `BADownloadManager.shared` ends the app unless the Info.plist has `BAInitialDownloadRestrictions` with at least one domain, and `BAManifestURL`. `BAMaxInstallSize`, which Apple's documentation calls required, was not needed. Whether App Store review wants it was not checked.
+- iOS may fetch `BAManifestURL` by itself on install and update. Cairn has nothing to put there, so it is `https://cairn.invalid/no-manifest`, a name that can't exist. Downloads work with it.
+- The app and the extension both need the app group `group.dev.anhvule.cairn`. Without it, Download shows a message and does nothing else.
+- iOS refuses a second download with the same name. That happens when Cairn is deleted midway and installed again, because iOS keeps downloading. Cairn takes the running one.
+- `CAIRN_ID_SUFFIX` in the project gives a second copy of the app its own bundle ids. Setting `PRODUCT_BUNDLE_IDENTIFIER` for all targets no longer works, because the extension's must start with the app's.
 
-**Tests:** inject `FixtureModelWeightsDownloader`; no multi-gigabyte downloads in CI. Live Background Assets against a hosted pack or URL is device-only.
+## Checked in the simulator
+
+iPhone 18 Pro **simulator**, iOS 27.3 (24C64), on a MacBook Pro (MacBookPro18,1, M1 Pro), macOS 26.7.1, Xcode 27.3 (27C47), Debug, 2026-12-31. The real 4-bit model, 979.5 MB. The speed is the Mac's connection, not a phone's.
+
+| Time | What happened |
+|---|---|
+| 20:40:20 | Cairn removed midway through an earlier download |
+| 20:40:54 | installed again, Download tapped; iOS refuses the second download, Cairn follows the running one |
+| 20:40:58 | cancelled |
+| 20:41:02 | downloading again, 8%; Cairn closed |
+| 20:41:12 | opened again, 45%; then put in the background |
+| 20:41:37 | iOS finishes the last file |
+| 20:43:16 | Cairn in front again: checked, installed and in use |
+
+In another run at 20:37 Cairn was back after 30 seconds. The download was still going and finished at 20:39:09. That model was then deleted: "Deleting the model freed 979.5 MB."
+
+At 20:12:38, with Cairn closed, the extension received the weights and kept them (its log: `model.safetensors finished, kept: true`).
+
+With the real files put back in the inbox by hand, launching Cairn installed them without opening Advanced. With one byte of the weights changed, it deleted them instead.
+
+Unit tests cover wrong content, too little space before and during a download, failure, cancel at each stage, relaunch, and files that arrive or get lost while Cairn is closed. A UI test goes through download, cancel, use and delete with made-up models.
+
+**Ask on the downloaded model** was run outside the app, because stock MLX can't start in a simulator ([0016](0016-mlx-backend.md)). The files Cairn had installed were copied out, widened to `float32` and run with the patched MLX in `playground/mlx-simulator-cpu`, Release, on the Mac's CPU. Two of the sample questions (`CAIRN_EVAL_CASES=1-2`), 20:45 to 21:07: both got full marks for the answer and the citation. The second answer also had a raw note id in its text. Apple's contextual embedder couldn't be loaded in that run, so it says nothing about search. The app itself has not answered with a downloaded model; that needs an iPhone.
+
+## Signing for an iPhone
+
+Not settled. A build for a generic iPhone with the owner's team stopped before the app group was looked at, because Xcode on this Mac has no Apple account:
+
+```
+error: No Accounts: Add a new account in Accounts settings. (in target 'WeightsDownloader' from project 'Cairn')
+error: No profiles for 'dev.anhvule.Cairn.WeightsDownloader' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'dev.anhvule.Cairn.WeightsDownloader'.
+```
+
+The same two errors appear for `Cairn`. If the team can't sign the app group, the fallback is a background `URLSession`, which needs neither the group nor the extension.
+
+## Still to do on an iPhone
+
+Sign in to Xcode (Settings, Accounts), unlock the phone, and use Wi-Fi. This installs Cairn over the existing copy and keeps its notes; the test itself uses a memory-only store. If the 4-bit model is already installed, the test leaves it alone and stops.
+
+```sh
+TEST_RUNNER_CAIRN_REAL_DOWNLOAD=1 TEST_RUNNER_CAIRN_KEEP_MODEL=1 xcodebuild test \
+  -project app/Cairn.xcodeproj -scheme Cairn -destination 'platform=iOS,id=<phone id>' \
+  -derivedDataPath build/dd DEVELOPMENT_TEAM=<team id> -allowProvisioningUpdates \
+  -only-testing:CairnUITests/ModelWeightsUITests/testRealDownload
+```
+
+Then ask a question with the backend set to MLX, and delete the model in Advanced. Leave out `TEST_RUNNER_CAIRN_KEEP_MODEL=1` to have the test delete it.
 
 ## Related
 
-- [#19](https://github.com/anhvule/cairn/issues/19)
-- [#16](https://github.com/anhvule/cairn/issues/16)
+- [#19](https://github.com/anhvule/cairn/issues/19), [#16](https://github.com/anhvule/cairn/issues/16)
+- [Note content stays on the device](../privacy-on-device.md)

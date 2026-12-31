@@ -51,8 +51,10 @@ enum MLXModel {
                     return try await LLMModelFactory.shared.loadContainer(
                         from: directory, using: LocalTokenizerLoader())
                 } catch is CancellationError {
-                    // Switching backends drops a load in progress. Nothing is wrong with the model.
-                    throw CancellationError()
+                    // Freeing the model's memory drops a load in progress. Nothing is
+                    // wrong with the model, and whoever asked has not cancelled, so
+                    // they must hear that no answer is coming.
+                    throw SummaryError.busy
                 } catch {
                     log.error("MLX model failed to load: \(String(reflecting: error), privacy: .public)")
                     let reason = (error as? SummaryError)?.unavailableReason ?? .mlxLoadFailed

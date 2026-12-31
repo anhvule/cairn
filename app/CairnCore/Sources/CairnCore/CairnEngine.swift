@@ -20,6 +20,10 @@ public final class CairnEngine {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var contextBudget: ContextBudget
     @ObservationIgnored private var model: any LanguageModel
+    /// Make the two above again. The open model can only be made once its
+    /// weights are there, which may be after the engine was.
+    @ObservationIgnored private var makeModel: @MainActor () -> any LanguageModel
+    @ObservationIgnored private var makeContextBudget: @MainActor () -> ContextBudget
     @ObservationIgnored private var currentAvailability: @MainActor () -> ModelAvailability
     @ObservationIgnored private var enricher: Enricher
     @ObservationIgnored private let retryDelay: Duration
@@ -72,9 +76,11 @@ public final class CairnEngine {
     ///   - storage: where notes are kept. The app uses `.onDisk`.
     ///   - now: the clock used to timestamp captured notes.
     ///   - calendar: decides what "today" or "last week" mean in a question.
-    ///   - model: the language model behind the AI features.
+    ///   - model: the language model behind the AI features. Evaluated again
+    ///     each time `availability` turns to `.available`.
     ///   - availability: reports whether that model can be used.
-    ///   - contextBudget: how much fits in one request to that model.
+    ///   - contextBudget: how much fits in one request to that model. Evaluated
+    ///     again together with `model`.
     ///   - retryDelay: how long to wait before retrying notes a busy model left pending.
     ///   - transcribe: turns a voice note's audio into text. The app uses the
     ///     on-device transcriber.
@@ -87,9 +93,9 @@ public final class CairnEngine {
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
         calendar: Calendar = .autoupdatingCurrent,
-        model: any LanguageModel = SystemLanguageModel.default,
+        model: @autoclosure @escaping @MainActor () -> any LanguageModel = SystemLanguageModel.default,
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
-        contextBudget: ContextBudget = .system,
+        contextBudget: @autoclosure @escaping @MainActor () -> ContextBudget = .system,
         retryDelay: Duration = .seconds(30),
         transcribe: @escaping Transcriber = Transcription.onDevice,
         embedder: @escaping () -> (any Embedder)? = { EmbedderChoice.makeEmbedder() },
@@ -99,6 +105,10 @@ public final class CairnEngine {
         self.transcribe = transcribe
         embedderFactory = embedder
         self.recognize = recognize
+        makeModel = model
+        makeContextBudget = contextBudget
+        let model = model()
+        let contextBudget = contextBudget()
         self.model = model
         self.calendar = calendar
         self.contextBudget = contextBudget
@@ -138,7 +148,7 @@ public final class CairnEngine {
         self.now = now
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
-        spotlight?.index(notes)
+        spotlight?.rebuild { [weak self] in self?.notes ?? [] }
         scheduleTranscription()
         scheduleRecognition()
         scheduleEnrichment()
@@ -462,19 +472,25 @@ public final class CairnEngine {
     /// Switches the model. An answer or note already in progress finishes on the
     /// old one, and notes still pending go to the new one.
     func setLanguageModel(
-        _ model: any LanguageModel,
+        _ model: @autoclosure @escaping @MainActor () -> any LanguageModel,
         availability: @escaping @MainActor () -> ModelAvailability,
-        contextBudget: ContextBudget
+        contextBudget: @autoclosure @escaping @MainActor () -> ContextBudget
     ) {
-        self.model = model
-        self.contextBudget = contextBudget
+        makeModel = model
+        makeContextBudget = contextBudget
         currentAvailability = availability
-        enricher = Enricher(model: model, budget: contextBudget)
+        remakeModel()
         // Errors from the old model say nothing about the new one.
         attempts = [:]
         retryAt = nil
         refreshAvailability()
         scheduleEnrichment()
+    }
+
+    private func remakeModel() {
+        model = makeModel()
+        contextBudget = makeContextBudget()
+        enricher = Enricher(model: model, budget: contextBudget)
     }
 
     /// Reads the model's availability again.
@@ -483,6 +499,7 @@ public final class CairnEngine {
         // Assigning an equal value would still redraw every observer.
         if latest != availability {
             availability = latest
+            if latest == .available { remakeModel() }
             // Notes captured while AI was off catch up now.
             retryAt = nil
             scheduleEnrichment()

@@ -65,6 +65,47 @@ struct EmbedderChoiceTests {
         next.release()
     }
 
+    @Test("A new embedder starts at once, though the old one hasn't answered")
+    func switchingDoesNotWait() async throws {
+        let stored = EmbedderChoice.stored
+        defer { EmbedderChoice.stored = stored }
+        let texts = ["grocery budget tomatoes", "dentist on Tuesday"]
+        let slow = RecordingEmbedder(id: "slow", holding: Set(texts))
+        let next = RecordingEmbedder(id: "next")
+        let current = OSAllocatedUnfairLock<any Embedder>(initialState: slow)
+        let engine = try makeEngine { current.withLock { $0 } }
+        for text in texts { _ = try engine.capture(text: text) }
+        try await eventually { !slow.asked.isEmpty }
+
+        current.withLock { $0 = next }
+        engine.setEmbedderChoice(.coreAI)
+        try await eventually(within: .seconds(5)) { Set(next.embedded) == Set(texts) }
+        slow.release()
+
+        // The stopped task must not have cleared the way for a second one.
+        _ = try engine.capture(text: "bike brake squeals")
+        try await eventually { next.embedded.contains("bike brake squeals") }
+        #expect(slow.asked.count == 1, "the old embedder was asked again")
+    }
+
+    @Test("A queued note is embedded once, as it is by then, and not at all once deleted")
+    func queuedNotes() async throws {
+        let embedder = RecordingEmbedder(id: "slow", holding: ["dentist on Tuesday"])
+        let engine = try makeEngine { embedder }
+        _ = try engine.capture(text: "dentist on Tuesday")
+        try await eventually { !embedder.asked.isEmpty }
+
+        let edited = try engine.capture(text: "grocery budget")
+        try engine.setText("grocery budget tomatoes", of: edited.id)
+        let deleted = try engine.capture(text: "passport renewal")
+        try engine.delete(deleted.id)
+        _ = try engine.capture(text: "bike brake squeals")
+        embedder.release()
+
+        try await eventually { embedder.embedded.contains("bike brake squeals") }
+        #expect(embedder.asked == ["dentist on Tuesday", "grocery budget tomatoes", "bike brake squeals"])
+    }
+
     @Test("A note captured while the others are being indexed doesn't stop them")
     func capturingWhileIndexing() async throws {
         let url = URL.temporaryDirectory.appending(path: "CairnTests-\(UUID().uuidString)/Cairn.store")

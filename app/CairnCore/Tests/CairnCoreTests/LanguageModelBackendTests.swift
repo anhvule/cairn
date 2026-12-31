@@ -1,6 +1,7 @@
 @testable import CairnCore
 import Foundation
 import FoundationModels
+import os
 import Testing
 
 @MainActor
@@ -55,6 +56,49 @@ struct LanguageModelBackendTests {
         #expect(loader.availability == .mlxNotEnoughMemory)
         loader.refresh()
         #expect(loader.availability == .available)
+    }
+
+    @Test("Weights that arrive while Cairn runs are used without choosing the model again")
+    func weightsArrive() async throws {
+        let root = try models([:])
+        let loader = MLXLanguageModelLoader(root: root, runsHere: true)
+        let engine = try CairnEngine(
+            storage: .inMemory,
+            // As the loader does, but with a model that a simulator can run.
+            model: loader.directory == nil
+                ? loader.model : ScriptedModel(enrichment: { _ in enrichmentJSON(title: "Groceries") }),
+            availability: { loader.availability },
+            contextBudget: .words(loader.directory == nil ? 1 : 4096), embedder: { nil })
+        try engine.capture(text: "Buy oat milk")
+        await engine.enrichPending()
+        #expect(engine.availability == .mlxWeightsMissing)
+
+        let folder = root.appending(path: "qwen", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in Self.complete { try Data("{}".utf8).write(to: folder.appending(path: file)) }
+        engine.refreshAvailability()
+        await engine.enrichPending()
+        #expect(engine.notes.first?.title == "Groceries")
+    }
+
+    @Test("A request made after freeing the memory waits for that to finish")
+    func evictionComesFirst() async throws {
+        let events = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let held = OSAllocatedUnfairLock(initialState: true)
+        let loader = MLXLanguageModelLoader(root: try models(["qwen": Self.complete]), runsHere: true) {
+            while held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }
+            events.withLock { $0.append("evicted") }
+        }
+        let model = loader.waitingForEviction(ScriptedModel(.text(["Yes."]), beforeFragment: {
+            events.withLock { $0.append("asked") }
+        }))
+        loader.unload()
+        let answer = Task { try await LanguageModelSession(model: model).respond(to: "Hello").content }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(events.withLock { $0 }.isEmpty)
+        held.withLock { $0 = false }
+        #expect(try await answer.value == "Yes.")
+        #expect(events.withLock { $0 } == ["evicted", "asked"])
     }
 
     // MLX aborts the process on a simulator, so reaching it would end this run.

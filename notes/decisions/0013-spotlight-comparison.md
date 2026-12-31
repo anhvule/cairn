@@ -56,7 +56,8 @@ These are **simulator figures, not iPhone figures**, and rough: other work had t
 ## What was fixed on the way
 - Changes to a note's title, summary or tags, by Enrichment or by hand, didn't reach Spotlight until the next launch.
 - Notes in temporary stores, which tests use, were put in the device's real Spotlight index and never removed.
-- Answers found through Spotlight had no citations.
+- Answers found through Spotlight had no citations. The last answer is now sent again if a note was found after its last words.
+- Items could stay in Spotlight after their notes were gone: from older builds' temporary stores, or after a delete that Spotlight didn't carry out. Each launch now clears Cairn's own domain (`dev.cairn.notes`) and indexes the notes again. Before, a launch only added items.
 
 Edits and deletions were checked against the simulator's real index as well as in unit tests.
 
@@ -70,15 +71,15 @@ From the repo root, with the phone unlocked:
 ```sh
 TEST_RUNNER_CAIRN_EVALS=1 xcodebuild test -project app/Cairn.xcodeproj -scheme CairnEvals \
   -destination 'platform=iOS,id=<phone id>' DEVELOPMENT_TEAM=<team id> -allowProvisioningUpdates \
-  SWIFT_OPTIMIZATION_LEVEL=-O 'PRODUCT_BUNDLE_IDENTIFIER=dev.anhvule.$(TARGET_NAME).evals' \
+  SWIFT_OPTIMIZATION_LEVEL=-O CAIRN_ID_SUFFIX=.evals \
   -only-testing:CairnEvals/SpotlightComparisonTests
 ```
 
-The last setting installs a second app with an index of its own. Without it the run stops if Cairn has notes in Spotlight, because the tool would find the real ones. Read the `EVAL` lines: `answers` has the scores and times with the real model. The run removes its own items (`dev.cairn.evals`) at the end.
+`CAIRN_ID_SUFFIX` installs a second app with an index of its own. Without it the run stops if Cairn has notes in Spotlight, because the tool would find the real ones. Read the `EVAL` lines: `answers` has the scores and times with the real model. The run removes its own items (`dev.cairn.evals`) at the end.
 
 ## Consequences
 - **A phone run could change this.** Look again if Spotlight's search by meaning ranks as well as Cairn's there and the model writes good searches: it would remove most of the indexing code.
-- Every note is still copied to Spotlight, so notes also show in the system's own search.
+- Every note is still copied to Spotlight, so notes also show in the system's own search. After a launch they are missing there until Spotlight has read them again, which took about a minute in the simulator (above).
 
 ## Related
 - [#11](https://github.com/anhvule/cairn/issues/11), [decision 0011](0011-semantic-search.md): Cairn's index

@@ -43,18 +43,9 @@ func spotlightAnswerStream(
                     tools: [tool],
                     instructions: instructions
                 )
-                var latest: Answer?
-                for try await snapshot in session.streamResponse(to: prompt) {
-                    guard !snapshot.content.isEmpty, snapshot.content != latest?.text else { continue }
-                    let answer = Answer(
-                        text: snapshot.content,
-                        citations: found.citations,
-                        notes: found.notes,
-                        omittedCount: 0
-                    )
-                    latest = answer
-                    continuation.yield(answer)
-                }
+                let latest = try await found.answers(
+                    from: session.streamResponse(to: prompt), text: \.content
+                ) { continuation.yield($0) }
                 if Task.isCancelled {
                     continuation.finish()
                 } else if let latest {
@@ -89,6 +80,26 @@ final class SpotlightFinds {
     /// Spotlight finds whole notes, so the passage is the note's start.
     var citations: [AskCitation] {
         notes.map { AskCitation(noteID: $0.id, passage: String($0.text.prefix(400))) }
+    }
+
+    /// Passes on each partial answer, and returns the last one. What Spotlight
+    /// found arrives separately and can be later than the text, so the last
+    /// answer is sent again when its citations have changed by the end.
+    func answers<Snapshots: AsyncSequence>(
+        from snapshots: Snapshots, text: (Snapshots.Element) -> String, yield: (Answer) -> Void
+    ) async throws -> Answer? {
+        var latest: Answer?
+        for try await snapshot in snapshots {
+            let text = text(snapshot)
+            guard !text.isEmpty, text != latest?.text else { continue }
+            let answer = Answer(text: text, citations: citations, notes: notes, omittedCount: 0)
+            latest = answer
+            yield(answer)
+        }
+        guard let last = latest, last.citations != citations else { return latest }
+        let complete = Answer(text: last.text, citations: citations, notes: notes, omittedCount: 0)
+        yield(complete)
+        return complete
     }
 
     func add(_ content: SpotlightSearchTool.SearchReply.Content) {

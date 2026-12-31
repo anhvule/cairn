@@ -54,7 +54,9 @@ Then open the trace and look for connections under Cairn. The walk uses the memo
 | Ask, summaries, enrichment | `LanguageModelSession` | Apple's on-device model, or the MLX model running inside the app; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
 | Spotlight | `SpotlightIndex` | the phone's own Spotlight index, which gets each note's name, text, summary, tags and date. Deleting a note removes its item |
 
-The only code in the app that asks for a download is `BackgroundAssetsModelDownloader` ([0019](decisions/0019-model-weights-download.md)). It requests a model file by its address or pack name and passes nothing from a note.
+The only code in the app that asks for a download is `BackgroundAssetsTransport` ([0019](decisions/0019-model-weights-download.md)). It runs when somebody taps Download in Advanced. It asks iOS for four files by their fixed addresses on huggingface.co and passes nothing from a note. As with any download, the server sees the phone's network address. iOS itself makes the requests, outside Cairn, so the trace above would not show them.
+
+Background Assets also requires an address that iOS may fetch by itself when Cairn is installed or updated. Cairn has no use for that, so the address is `https://cairn.invalid/no-manifest`. Names ending in `.invalid` never exist, so at most the phone asks its name server for it and gets no address.
 
 Since [#16](https://github.com/anhvule/cairn/issues/16) the app also links swift-transformers for the MLX model's tokenizer, and that package brings HTTP code for downloading models. Cairn only calls its loader for a local folder (`AutoTokenizer.from(modelFolder:)`). The trace above was made before that and did not run MLX.
 

@@ -15,8 +15,9 @@ enum CairnScreen: String, CaseIterable {
     func open(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = Self.safeArguments + extra
-        if self == .modelWeights {
-            app.launchArguments += ["-cairn.language-model-backend", "mlx"]
+        if !extra.contains("-cairn.language-model-backend") {
+            // Not what an earlier run may have stored.
+            app.launchArguments += ["-cairn.language-model-backend", self == .modelWeights ? "mlx" : "system"]
         }
         app.launch()
         XCTAssertTrue(app.textFields["capture-field"].waitForExistence(timeout: 30))

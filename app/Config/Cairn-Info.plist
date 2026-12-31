@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Background Assets ends the app without these two keys (decision 0019). -->
+	<key>BAInitialDownloadRestrictions</key>
+	<dict>
+		<!-- Nothing may be downloaded before Cairn has been opened. -->
+		<key>BADownloadAllowance</key>
+		<integer>0</integer>
+		<key>BAEssentialDownloadAllowance</key>
+		<integer>0</integer>
+		<key>BADownloadDomainAllowList</key>
+		<array>
+			<string>huggingface.co</string>
+		</array>
+	</dict>
+	<!-- iOS may fetch this address by itself. Cairn has no use for that, so it is
+	     one that can't exist (RFC 2606) and no server hears from the phone. -->
+	<key>BAManifestURL</key>
+	<string>https://cairn.invalid/no-manifest</string>
+</dict>
+</plist>
