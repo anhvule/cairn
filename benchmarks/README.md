@@ -4,6 +4,8 @@ What each column means, and why, is in [decision 0014](../notes/decisions/0014-b
 
 **No iPhone run has been made.** The files below come from the iOS simulator, so speed is the Mac's, and heat and battery are absent. Do not read them as iPhone results. [spike-15](spike-15/README.md) holds the only iPhone numbers so far, for an MLX model in a separate app.
 
+**MLX backend:** [mlx-16](mlx-16/README.md) holds its checks on a Mac, the evals, and the commands for the Apple vs MLX comparison on a phone.
+
 ## Simulator, 2026-12-31
 
 iPhone 18 Pro simulator, iOS 27.3 (24C64), on a MacBookPro18,1 (Apple M1 Pro, 32 GB, macOS 26.7.1), Xcode 27.3, Release build, system model.

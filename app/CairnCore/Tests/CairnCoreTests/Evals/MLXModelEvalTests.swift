@@ -9,6 +9,15 @@ private let mlxEvalModel: URL? = {
     return name.hasPrefix("/") ? URL(filePath: name) : ModelWeightsStore.folder(for: name)
 }()
 
+/// The cases to run: all, or those `TEST_RUNNER_CAIRN_EVAL_CASES` picks by
+/// position, such as `6-10`. A slow machine can then run them in parts.
+private func requestedCases<Case>(_ cases: [Case]) throws -> [Case] {
+    guard let range = ProcessInfo.processInfo.environment["CAIRN_EVAL_CASES"], !range.isEmpty else { return cases }
+    let ends = range.split(separator: "-").compactMap { Int($0) }
+    try #require(ends.count == 2 && 1 <= ends[0] && ends[0] <= ends[1] && ends[1] <= cases.count, "\(range)")
+    return Array(cases[(ends[0] - 1)..<ends[1]])
+}
+
 /// The MLX backend with real weights ([#16](https://github.com/anhvule/cairn/issues/16)).
 /// Off unless `TEST_RUNNER_CAIRN_MLX_MODEL` names a model: a folder in the app's
 /// `Documents/models`, or a full path. Decision 0016 says where it can run.
@@ -25,31 +34,33 @@ struct MLXModelEvalTests {
     @Test("Enrichment over the sample notes", .timeLimit(.minutes(60)))
     func enrichment() async throws {
         let directory = try #require(mlxEvalModel)
+        let cases = try requestedCases(EnrichmentCase.all)
         let evaluation = EnrichmentEvaluation(
             backend: EnrichmentBackend(
                 name: "mlx \(directory.lastPathComponent)", model: MLXModel.make(directory: directory),
                 budget: MLXModel.budget(directory: directory)),
-            cases: EnrichmentCase.all)
+            cases: cases)
         let result = try await evaluation.run()
         print(evaluation.report(result))
         #expect(result.errors.inferenceFailureCount == 0)
         #expect(result.errors.evaluatorFailureCount == 0)
-        #expect(evaluation.produced.withLock { $0.count } == EnrichmentCase.all.count)
+        #expect(evaluation.produced.withLock { $0.count } == cases.count)
     }
 
     @Test("Ask over the sample questions", .timeLimit(.minutes(60)))
     func ask() async throws {
         let directory = try #require(mlxEvalModel)
+        let cases = try requestedCases(AskCase.all)
         let evaluation = AskEvaluation(
             backend: AskBackend(
                 name: "mlx \(directory.lastPathComponent)", model: MLXModel.make(directory: directory),
                 budget: MLXModel.budget(directory: directory), embedder: { NLEmbedder() }),
-            cases: AskCase.all)
+            cases: cases)
         let result = try await evaluation.run()
         print(evaluation.report(result))
         #expect(result.errors.inferenceFailureCount == 0)
         #expect(result.errors.evaluatorFailureCount == 0)
-        #expect(evaluation.produced.withLock { $0.count } == AskCase.all.count)
+        #expect(evaluation.produced.withLock { $0.count } == cases.count)
     }
 
     @Test("The benchmark suite, one pass", .timeLimit(.minutes(60)))

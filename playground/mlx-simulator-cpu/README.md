@@ -43,4 +43,6 @@ xcodebuild test-without-building -project app/Cairn.xcodeproj -scheme Cairn -con
 
 `widen.py` makes the CPU runs bearable. The 4-bit weights stay as they are, but the `bfloat16` numbers beside them are stored as `float32`, because MLX's CPU code multiplies `bfloat16` one number at a time. The model then calculates in `float32` instead of `bfloat16`, so a reply can differ slightly from the phone's.
 
+An Enrichment case took 3–6 minutes, and a test stops after 60. Add `TEST_RUNNER_CAIRN_EVAL_CASES=1-5` to run some of them; each result is printed as soon as it is scored.
+
 Read the lines that start with `EVAL` or `CSV`. Results: [benchmarks/mlx-16](../../benchmarks/mlx-16/README.md).

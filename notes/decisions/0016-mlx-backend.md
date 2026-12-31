@@ -11,9 +11,9 @@ Advanced settings offer **Apple Intelligence** or **MLX** for Ask and Enrichment
 - **Use that type as it is.** No Cairn backend protocol and no conformance of our own. `MLXModel.make(directory:)` builds it from a folder of weights.
 - **Exact versions:** mlx-swift-lm 3.33.0, mlx-swift 0.33.1, swift-transformers 1.4.0 (for the tokenizer, which mlx-swift-lm doesn't include). `Package.resolved` is committed.
 - **Model:** Qwen3 1.7B, 4-bit, the one measured in [spike 15](../../benchmarks/spike-15/README.md).
-- **Structured output works without a fallback.** The adapter turns `NoteEnrichment`'s schema into a grammar and only lets the model pick tokens that fit it.
+- **Structured output works without a fallback.** The adapter turns `NoteEnrichment`'s schema into a grammar and only lets the model pick tokens that fit it. Results: [benchmarks/mlx-16](../../benchmarks/mlx-16/README.md).
 - **Thinking is off.** Cairn doesn't declare the reasoning capability, and the adapter then tells Qwen3 not to think.
-- **Context budget:** 4,096 tokens, counted with the model's own tokenizer. The model can read 40,960, but each token held costs about 112 KB (calculated), so this matches the system model's window.
+- **Context budget:** 4,096 tokens, counted with the model's own tokenizer. The model can read 40,960, but each token held costs about 112 KB (calculated), so Cairn uses a tenth of that. It is half of what the system model reports on the 15 Pro Max (8,192), so long notes are split sooner and Ask reads fewer notes at once.
 - **Weights** are a folder in `Documents/models` with `config.json`, the tokenizer files and `.safetensors`. The chosen folder is used, or else the first complete one. #19 adds the download.
 - **Switching takes effect at once.** Pending notes go to the new model. Leaving MLX frees its memory.
 - **Memory:** before loading, the size of the weights plus 650 MB must fit in what iOS says the app may still use (`os_proc_available_memory`). The 650 MB is about 470 MB for a full context (calculated) plus the 146 MB spike 15 measured beside the weights.
@@ -34,4 +34,5 @@ The exact errors are in the first README.
 - **An answer in Ask appears all at once on MLX.** Ask offers the model a photo-reading tool, and with tools the adapter sends the text only when it is complete.
 - **The adapter doesn't limit the reply to the context budget.** It stops a reply at 4,096 tokens.
 - iOS stops GPU work from an app in the background. What happens to an enrichment then has not been tested.
+- **Tags need work before MLX is a good choice for Enrichment.** In the eval it put an unrelated existing tag on most notes. The prompt was written for Apple's model. That is one run on a Mac's CPU, with nothing from Apple's model to compare it to; a phone run of both could change this.
 - `DynamicProfile` (stretch) was not tried.

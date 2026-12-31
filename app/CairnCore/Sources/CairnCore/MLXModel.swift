@@ -16,8 +16,8 @@ import os
 enum MLXModel {
     /// How much of the model's window Cairn uses. Qwen3 1.7B can read 40,960
     /// tokens, but each one costs about 112 KB of memory while it is in use
-    /// (28 layers × 2 × 8 heads × 128 values × 2 bytes), so this matches the
-    /// system model's window instead.
+    /// (28 layers × 2 × 8 heads × 128 values × 2 bytes), so this is kept
+    /// small. The system model reports 8,192 on an iPhone 15 Pro Max.
     static let contextSize = 4096
 
     /// Freed GPU buffers MLX may keep for reuse. They count against the app.
