@@ -14,7 +14,7 @@ Engineering note for [#20](https://github.com/anhvule/cairn/issues/20). This is 
 
 | Path | Where | Network |
 |------|--------|---------|
-| Semantic + keyword | `CairnEngine.search` → `SearchIndex` with `NLEmbedder` / `NLContextualEmbedding` | Vectors in SwiftData; no query URL in app code |
+| Semantic + keyword | `CairnEngine.search` → `SearchIndex` with `NLEmbedder` / `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone | Vectors in SwiftData; no query URL in app code |
 | Ask retrieval pack | `AskRetrieval.pack` calls the same `search` closure | Same as search |
 
 ## Ask
