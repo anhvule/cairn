@@ -50,6 +50,32 @@ public struct WeightsInbox: Sendable {
         try? FileManager.default.removeItem(at: folder(for: model))
     }
 
+    /// Writes down which parts nobody has started yet, for whoever starts the next.
+    public func setQueue(_ parts: [WeightsPart], of model: String) throws {
+        try JSONEncoder().encode(parts).write(to: queueFile(of: model), options: .atomic)
+    }
+
+    public func queue(of model: String) -> [WeightsPart] {
+        guard let data = try? Data(contentsOf: queueFile(of: model)) else { return [] }
+        return (try? JSONDecoder().decode([WeightsPart].self, from: data)) ?? []
+    }
+
+    public func removeQueue(of model: String) {
+        try? FileManager.default.removeItem(at: queueFile(of: model))
+    }
+
+    private func queueFile(of model: String) -> URL { folder(for: model).appending(path: "queue.json") }
+
+    /// What to start now, when `running` parts are under way. They leave the queue:
+    /// a part that iOS has finished but not handed over looks missing, and would
+    /// otherwise be fetched twice.
+    public func takeNext(of model: String, running: Int) throws -> [WeightsPart] {
+        let queue = queue(of: model)
+        let next = queue.prefix(max(0, WeightsPart.atOnce - running))
+        if !next.isEmpty { try setQueue(Array(queue.dropFirst(next.count)), of: model) }
+        return Array(next)
+    }
+
     /// Takes a finished file. iOS deletes it as soon as its callback returns, so
     /// this moves it before returning. False when nobody waits for the file.
     @discardableResult

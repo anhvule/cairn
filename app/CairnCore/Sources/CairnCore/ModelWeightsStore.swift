@@ -54,6 +54,43 @@ public enum ModelWeightsStore: Sendable {
         return true
     }
 
+    /// Puts the parts of large files together. Each part is deleted once it has
+    /// been added, so this needs room for only one more. It can be stopped
+    /// anywhere and run again: `isHere` counts the parts already added.
+    @concurrent
+    static func join(_ files: [ModelWeightsOffering.File], partBytes: UInt64, in folder: URL) async throws {
+        for file in files {
+            let parts = file.parts(of: partBytes)
+            guard parts.count > 1 else { continue }
+            let whole = folder.appending(path: file.name)
+            if !FileManager.default.fileExists(atPath: whole.path) {
+                try Data().write(to: whole, options: .withoutOverwriting)
+            }
+            let handle = try FileHandle(forUpdating: whole)
+            defer { try? handle.close() }
+            let size = try handle.seekToEnd()
+            for part in parts where size > file.bytes || size < part.end {
+                try Task.checkCancellation()
+                let place = folder.appending(path: part.name)
+                // Also drops what a stopped attempt had added of this part.
+                try handle.truncate(atOffset: part.offset ?? 0)
+                let source = try FileHandle(forReadingFrom: place)
+                defer { try? source.close() }
+                while let data = try source.read(upToCount: 4 * 1_048_576), !data.isEmpty {
+                    try handle.write(contentsOf: data)
+                }
+                try FileManager.default.removeItem(at: place)
+            }
+        }
+    }
+
+    /// Whether a part has arrived, by itself or already added to its file.
+    static func isHere(_ part: ModelWeightsOffering.Part, of file: ModelWeightsOffering.File, in folder: URL) -> Bool {
+        if part.offset != nil, size(of: folder.appending(path: part.name)) == part.bytes { return true }
+        guard let whole = size(of: folder.appending(path: file.name)) else { return false }
+        return whole <= file.bytes && whole >= part.end
+    }
+
     /// Moves a checked folder to where the MLX backend looks. A model is there
     /// whole or not at all, because this is a rename.
     static func install(_ folder: URL, as id: String, in root: URL) throws {

@@ -1,4 +1,5 @@
 import Foundation
+import WeightsInbox
 
 /// A model that can be downloaded for the MLX backend
 /// ([#19](https://github.com/anhvule/cairn/issues/19), decision 0019).
@@ -17,7 +18,20 @@ public struct ModelWeightsOffering: Codable, Sendable, Identifiable, Hashable {
             self.bytes = bytes
             self.sha256 = sha256
         }
+
+        /// A large file is downloaded in parts. iOS can't go on with a download
+        /// that failed, so only the part that was under way starts again.
+        func parts(of size: UInt64) -> [Part] {
+            guard bytes > size else { return [Part(name: name, downloadURL: downloadURL, bytes: bytes, offset: nil)] }
+            return stride(from: 0, to: bytes, by: Int(size)).enumerated().map { index, offset in
+                Part(
+                    name: "\(name).part\(index)", downloadURL: downloadURL,
+                    bytes: min(size, bytes - offset), offset: offset)
+            }
+        }
     }
+
+    public typealias Part = WeightsPart
 
     public let id: String
     public let displayName: String

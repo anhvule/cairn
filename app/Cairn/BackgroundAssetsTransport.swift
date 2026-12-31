@@ -4,7 +4,7 @@ import Foundation
 import os
 import WeightsInbox
 
-/// Fetches model files with Background Assets, one download for each file
+/// Fetches model files with Background Assets, one download for each part
 /// ([#19](https://github.com/anhvule/cairn/issues/19), decision 0019). iOS does
 /// the downloading, so it goes on while Cairn is in the background or closed.
 /// It sends the address of a model file, never anything from a note.
@@ -23,16 +23,19 @@ final class BackgroundAssetsTransport: ModelWeightsTransport {
         manager.delegate = delegate
     }
 
-    func start(_ file: ModelWeightsOffering.File, of model: String) throws {
-        let download = BAURLDownload(
-            identifier: WeightsInbox.identifier(model: model, file: file.name),
-            request: URLRequest(url: file.downloadURL),
-            fileSize: Int(file.bytes),
-            applicationGroupIdentifier: WeightsInbox.appGroup)
+    func start(_ part: ModelWeightsOffering.Part, of model: String) throws {
+        let download = part.download(of: model)
         // Now, not when iOS sees fit: somebody has just asked for it. iOS makes
         // it a background download when Cairn leaves the screen.
         do {
-            try manager.startForegroundDownload(download)
+            do {
+                try manager.startForegroundDownload(download)
+            } catch let error as NSError
+                where error.domain == BAErrorDomain
+                && error.code == BAErrorCode.callFromInactiveProcessNotAllowed.rawValue {
+                // Cairn has left the screen but still runs.
+                try manager.scheduleDownload(download)
+            }
         } catch let error as NSError
             where error.domain == BAErrorDomain && error.code == BAErrorCode.downloadAlreadyScheduled.rawValue {
             // iOS is still fetching it for an earlier request, for example from
@@ -49,6 +52,11 @@ final class BackgroundAssetsTransport: ModelWeightsTransport {
             delegate.cancelled.withLock { _ = $0.insert(download.uniqueIdentifier) }
             // Throws when it has just finished, which is as good.
             try? manager.cancel(download)
+        }
+        // iOS refuses to start a download again while it still lists the old one.
+        for _ in 0..<50 {
+            guard let left = try? await downloads(of: model), !left.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
@@ -90,16 +98,16 @@ private final class Delegate: NSObject, BADownloadManagerDelegate, @unchecked Se
                 report(.finished(model: model, file: file))
             }
         } catch {
-            report(.failed(error, model: model))
+            report(.failed(error, model: model, file: file))
         }
     }
 
     func download(_ download: BADownload, failedWithError error: any Error) {
-        guard let (model, _) = WeightsInbox.parts(of: download.identifier),
+        guard let (model, file) = WeightsInbox.parts(of: download.identifier),
               cancelled.withLock({ $0.remove(download.uniqueIdentifier) }) == nil
         else { return }
         Logger(subsystem: "dev.cairn", category: "ModelWeights")
             .error("\(download.identifier, privacy: .public) failed: \(error, privacy: .public)")
-        report(.failed(error, model: model))
+        report(.failed(error, model: model, file: file))
     }
 }

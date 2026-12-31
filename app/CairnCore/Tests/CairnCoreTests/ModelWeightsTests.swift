@@ -33,14 +33,15 @@ struct ModelWeightsTests {
     /// A manager as after a launch: it knows only what is on disk and in `transport`.
     private func launch(
         _ transport: FakeTransport, offerings: [ModelWeightsOffering]? = nil, free: UInt64? = nil,
-        defaults: UserDefaults? = nil
+        defaults: UserDefaults? = nil, partBytes: UInt64 = ModelWeightsManager.partBytes
     ) -> (manager: ModelWeightsManager, loader: MLXLanguageModelLoader) {
         transport.inbox = inbox
         let loader = MLXLanguageModelLoader(
             root: models, defaults: defaults ?? UserDefaults(suiteName: UUID().uuidString)!, runsHere: true, evict: {})
         let manager = ModelWeightsManager(
             offerings: offerings ?? [small, other], transport: transport, inbox: inbox, loader: loader,
-            freeBytes: { free }, grace: .milliseconds(200))
+            freeBytes: { free }, grace: .milliseconds(200),
+            partBytes: partBytes, retryDelay: .milliseconds(20))
         return (manager, loader)
     }
 
@@ -187,7 +188,7 @@ struct ModelWeightsTests {
         manager.download(small)
         try transport.deliver("config.json", Self.config, of: "small")
         let offline = URLError(.notConnectedToInternet)
-        transport.onEvent?(.failed(offline, model: "small"))
+        transport.onEvent?(.failed(offline, model: "small", file: "model.safetensors"))
 
         #expect(manager.state(of: small) == .absent)
         #expect(manager.problem(with: small)?.contains(offline.localizedDescription) == true)
@@ -209,7 +210,7 @@ struct ModelWeightsTests {
         let (manager, _) = launch(transport)
         manager.download(small)
         try transport.deliver("config.json", Self.config, of: "small")
-        transport.onEvent?(.failed(URLError(.timedOut), model: "small"))
+        transport.onEvent?(.failed(URLError(.timedOut), model: "small", file: "model.safetensors"))
         await manager.cancel(small)
         #expect(manager.problem(with: small) == nil)
         #expect(inbox.models.isEmpty)
@@ -236,7 +237,7 @@ struct ModelWeightsTests {
         let full = NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotWriteToFile, userInfo: [
             NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)),
         ])
-        transport.onEvent?(.failed(full, model: "small"))
+        transport.onEvent?(.failed(full, model: "small", file: "model.safetensors"))
         #expect(manager.problem(with: small)?.contains("ran out of space") == true)
     }
 
@@ -269,7 +270,7 @@ struct ModelWeightsTests {
         try await eventually { manager.state(of: small) == .installed }
     }
 
-    @Test("A download that failed while Cairn was closed is reported, and can go on")
+    @Test("A download that failed while Cairn was closed goes on when it is opened")
     func lostWhileClosed() async throws {
         let transport = FakeTransport()
         launch(transport).manager.download(small)
@@ -278,12 +279,24 @@ struct ModelWeightsTests {
 
         let (manager, _) = launch(transport)
         await manager.resume()
-        #expect(manager.state(of: small) == .absent)
-        #expect(manager.problem(with: small)?.contains("stopped") == true)
-        try await eventually { manager.canDownload(small) }
+        #expect(manager.problem(with: small) == nil)
+        #expect(transport.pending == ["small/model.safetensors"])
+        #expect(manager.state(of: small) == .downloading(received: 2))
+        try transport.deliver("model.safetensors", weights(of: small), of: "small")
+        try await eventually { manager.state(of: small) == .installed }
+    }
+
+    @Test("Opening Cairn doesn't go on with a download that no longer fits")
+    func resumeWithoutSpace() async throws {
+        let transport = FakeTransport()
+        launch(transport).manager.download(small)
+        transport.pending = []
         transport.started = []
-        manager.download(small)
-        #expect(transport.started == ["small/model.safetensors"])
+        let (manager, _) = launch(transport, free: 1_000)
+        await manager.resume()
+        #expect(transport.started.isEmpty)
+        #expect(manager.state(of: small) == .absent)
+        #expect(manager.problem(with: small)?.contains("Not enough space") == true)
     }
 
     @Test("A file that iOS has finished but not yet handed over isn't taken for lost")
@@ -301,6 +314,156 @@ struct ModelWeightsTests {
         await resuming.value
         try await eventually { manager.state(of: small) == .installed }
         #expect(manager.problem(with: small) == nil)
+    }
+
+    // MARK: - Parts of a large file
+
+    /// 3,500 bytes, no two stretches alike: parts of 1,000, 1,000, 1,000 and 500.
+    private static let mixed = Data((0..<3_500).map { UInt8(truncatingIfNeeded: $0 / 7) })
+    private let large = Self.offering("large", weights: Self.mixed)
+
+    private func deliverPart(_ index: Int, from transport: FakeTransport) throws {
+        let start = index * 1_000
+        try transport.deliver(
+            "model.safetensors.part\(index)", Self.mixed[start..<min(start + 1_000, 3_500)], of: "large")
+    }
+
+    @Test("A large file comes in parts, three at a time, and is whole when installed")
+    func parts() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        #expect(transport.started == [
+            "large/config.json", "large/model.safetensors.part0", "large/model.safetensors.part1",
+        ])
+        try deliverPart(1, from: transport)
+        #expect(transport.pending.count == 3)
+        #expect(manager.state(of: large) == .downloading(received: 1_000))
+        try transport.deliver("config.json", Self.config, of: "large")
+        for index in [3, 0, 2] { try deliverPart(index, from: transport) }
+        #expect(transport.ranges == [
+            "large/model.safetensors.part0": "bytes=0-999", "large/model.safetensors.part1": "bytes=1000-1999",
+            "large/model.safetensors.part2": "bytes=2000-2999", "large/model.safetensors.part3": "bytes=3000-3499",
+        ])
+        try await eventually { manager.state(of: large) == .installed }
+        let folder = models.appending(path: "large")
+        #expect(try Data(contentsOf: folder.appending(path: "model.safetensors")) == Self.mixed)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+            == ["config.json", "model.safetensors"], "nothing else left behind")
+    }
+
+    /// What the download extension asks each time a part arrives.
+    @Test("While Cairn is closed, the inbox names the next parts, and each of them once")
+    func queueWithoutCairn() throws {
+        let transport = FakeTransport()
+        launch(transport, offerings: [large], partBytes: 1_000).manager.download(large)
+        transport.onEvent = nil
+        try deliverPart(0, from: transport)
+        #expect(try inbox.takeNext(of: "large", running: 3).isEmpty)
+        let next = try inbox.takeNext(of: "large", running: 2)
+        #expect(next.map(\.name) == ["model.safetensors.part2"])
+        #expect(next.first?.request.value(forHTTPHeaderField: "Range") == "bytes=2000-2999")
+        // Part 1 has finished too, but iOS hasn't handed it over. It isn't named again.
+        #expect(try inbox.takeNext(of: "large", running: 0).map(\.name) == ["model.safetensors.part3"])
+        #expect(try inbox.takeNext(of: "large", running: 0).isEmpty)
+        inbox.remove("large")
+        #expect(try inbox.takeNext(of: "large", running: 0).isEmpty, "cancelled")
+    }
+
+    @Test("The catalog's parts cover each file exactly once")
+    func catalogParts() {
+        for file in ModelWeightsOffering.catalog.flatMap(\.files) {
+            let parts = file.parts(of: ModelWeightsManager.partBytes)
+            var next: UInt64 = 0
+            for part in parts {
+                #expect((part.offset ?? 0) == next)
+                next = part.end
+            }
+            #expect(next == file.bytes)
+            #expect(Set(parts.map(\.name)).count == parts.count)
+        }
+    }
+
+    @Test("After a stop, only the parts that hadn't arrived are fetched")
+    func goesOnFromTheParts() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        try transport.deliver("config.json", Self.config, of: "large")
+        for index in 0...2 { try deliverPart(index, from: transport) }
+        transport.fail("model.safetensors.part3", URLError(.notConnectedToInternet), of: "large")
+        #expect(manager.state(of: large) == .absent)
+        #expect(manager.problem(with: large)?.contains("goes on from there") == true)
+        try await eventually { manager.canDownload(large) }
+
+        transport.started = []
+        manager.download(large)
+        #expect(transport.started == ["large/model.safetensors.part3"])
+        #expect(manager.state(of: large) == .downloading(received: 3_002))
+        try deliverPart(3, from: transport)
+        try await eventually { manager.state(of: large) == .installed }
+    }
+
+    @Test("Parts whose connection broke are tried again, without stopping the download")
+    func retries() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        try transport.deliver("config.json", Self.config, of: "large")
+        transport.started = []
+        // One lost connection, every part under way.
+        for index in 0...2 { transport.fail("model.safetensors.part\(index)", URLError(.networkConnectionLost), of: "large") }
+        #expect(manager.state(of: large) == .downloading(received: 2))
+        await manager.resume()
+        try await eventually { transport.started.count == 3 }
+        #expect(manager.problem(with: large) == nil)
+        for index in 0...3 { try deliverPart(index, from: transport) }
+        try await eventually { manager.state(of: large) == .installed }
+    }
+
+    @Test("A part that keeps failing stops the download, with the reason")
+    func givesUp() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        for attempt in 0...ModelWeightsManager.maximumRetries {
+            #expect(manager.problem(with: large) == nil, "attempt \(attempt)")
+            try await eventually { transport.pending.contains("large/model.safetensors.part0") }
+            transport.fail("model.safetensors.part0", URLError(.timedOut), of: "large")
+        }
+        #expect(manager.problem(with: large)?.contains(URLError(.timedOut).localizedDescription) == true)
+        #expect(manager.state(of: large) == .absent)
+    }
+
+    @Test("Cancelling before a new try starts nothing")
+    func cancelBeforeRetry() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        transport.fail("model.safetensors.part0", URLError(.networkConnectionLost), of: "large")
+        await manager.cancel(large)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(transport.pending.isEmpty)
+        #expect(manager.state(of: large) == .absent)
+    }
+
+    /// Cairn can be closed at any point while it puts the parts together.
+    @Test("Joining that was interrupted goes on without fetching anything again", arguments: [0, 400, 1_000, 1_700, 3_500])
+    func joinInterrupted(added: Int) async throws {
+        let transport = FakeTransport()
+        let manager = launch(transport, offerings: [large], partBytes: 1_000).manager
+        try inbox.open("large")
+        let folder = inbox.folder(for: "large")
+        try Self.config.write(to: folder.appending(path: "config.json"))
+        try Self.mixed.prefix(added).write(to: folder.appending(path: "model.safetensors"))
+        for index in 0...3 where min((index + 1) * 1_000, 3_500) > added {
+            try Self.mixed[(index * 1_000)..<min((index + 1) * 1_000, 3_500)]
+                .write(to: folder.appending(path: "model.safetensors.part\(index)"))
+        }
+        await manager.resume()
+        try await eventually { manager.state(of: large) == .installed }
+        #expect(transport.started.isEmpty)
+        #expect(try Data(contentsOf: models.appending(path: "large/model.safetensors")) == Self.mixed)
     }
 
     @Test("A second model waits to be chosen, and the choice survives a relaunch")
@@ -380,11 +543,13 @@ private final class FakeTransport: ModelWeightsTransport {
     var onEvent: ((ModelWeightsEvent) -> Void)?
     var inbox: WeightsInbox?
     var started: [String] = []
+    var ranges: [String: String] = [:]
     var pending: Set<String> = []
 
-    func start(_ file: ModelWeightsOffering.File, of model: String) throws {
+    func start(_ file: ModelWeightsOffering.Part, of model: String) throws {
         let name = WeightsInbox.identifier(model: model, file: file.name)
         started.append(name)
+        ranges[name] = file.request.value(forHTTPHeaderField: "Range")
         // What Background Assets does with one that is already on its way.
         guard pending.insert(name).inserted else { throw CocoaError(.featureUnsupported) }
     }
@@ -396,6 +561,11 @@ private final class FakeTransport: ModelWeightsTransport {
     func cancel(_ model: String) async {
         try? await Task.sleep(for: .milliseconds(20))
         pending = pending.filter { WeightsInbox.parts(of: $0)?.model != model }
+    }
+
+    func fail(_ file: String, _ error: any Error, of model: String) {
+        pending.remove(WeightsInbox.identifier(model: model, file: file))
+        onEvent?(.failed(error, model: model, file: file))
     }
 
     func deliver(_ file: String, _ data: Data, of model: String) throws {
