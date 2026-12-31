@@ -29,7 +29,7 @@ public final class ModelWeightsManager {
     /// Downloads that stopped and that iOS hasn't finished cancelling.
     private var stopping: Set<ModelWeightsOffering.ID> = []
 
-    /// Bytes of each unfinished file so far.
+    /// Bytes of each unfinished part so far.
     @ObservationIgnored private var received: [ModelWeightsOffering.ID: [String: UInt64]] = [:]
     @ObservationIgnored private let transport: any ModelWeightsTransport
     /// `nil` when the app was signed without its app group.
@@ -37,10 +37,24 @@ public final class ModelWeightsManager {
     @ObservationIgnored private let loader: MLXLanguageModelLoader
     @ObservationIgnored private let freeBytes: () -> UInt64?
     @ObservationIgnored private let grace: Duration
+    @ObservationIgnored private let partBytes: UInt64
+    @ObservationIgnored private let retryDelay: Duration
+    /// Parts that iOS is fetching.
+    @ObservationIgnored private var underWay: [ModelWeightsOffering.ID: Set<String>] = [:]
+    /// Parts that failed and are about to be tried again.
+    @ObservationIgnored private var retrying: [ModelWeightsOffering.ID: Set<String>] = [:]
+    /// How often each part has failed. One broken connection can fail several.
+    @ObservationIgnored private var failures: [ModelWeightsOffering.ID: [String: Int]] = [:]
+    @ObservationIgnored private var installing: [ModelWeightsOffering.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var isResuming = false
 
     /// Left free for the rest of the phone, notes included.
     static let reservedBytes: UInt64 = 500_000_000
+    /// A download that breaks off loses at most the parts under way, which are
+    /// `WeightsPart.atOnce`.
+    public static let partBytes: UInt64 = 32_000_000
+    /// How often Cairn tries a part again by itself.
+    static let maximumRetries = 5
 
     public init(
         offerings: [ModelWeightsOffering] = ModelWeightsOffering.catalog,
@@ -48,7 +62,9 @@ public final class ModelWeightsManager {
         inbox: WeightsInbox?,
         loader: MLXLanguageModelLoader = .shared,
         freeBytes: @escaping () -> UInt64? = ModelWeightsManager.freeBytes,
-        grace: Duration = .seconds(1)
+        grace: Duration = .seconds(1),
+        partBytes: UInt64 = ModelWeightsManager.partBytes,
+        retryDelay: Duration = .seconds(3)
     ) {
         self.offerings = offerings
         self.transport = transport
@@ -56,6 +72,8 @@ public final class ModelWeightsManager {
         self.loader = loader
         self.freeBytes = freeBytes
         self.grace = grace
+        self.partBytes = partBytes
+        self.retryDelay = retryDelay
         transport.onEvent = { [weak self] in self?.handle($0) }
         refreshInstalled()
     }
@@ -83,7 +101,7 @@ public final class ModelWeightsManager {
 
     // MARK: - Downloading
 
-    /// Starts the download, or goes on with one that stopped: files that are
+    /// Starts the download, or goes on with one that stopped: parts that are
     /// already here are kept.
     public func download(_ offering: ModelWeightsOffering) {
         guard canDownload(offering) else { return }
@@ -93,7 +111,7 @@ public final class ModelWeightsManager {
             problems[offering.id] = "This copy of Cairn can't download models: it was signed without its app group."
             return
         }
-        let missing = missingFiles(of: offering, in: inbox)
+        let missing = missingParts(of: offering, in: inbox)
         if let reason = spaceProblem(for: missing) {
             problems[offering.id] = reason
             return
@@ -101,11 +119,38 @@ public final class ModelWeightsManager {
         do {
             try inbox.open(offering.id)
             received[offering.id] = [:]
+            failures[offering.id] = nil
+            underWay[offering.id] = []
+            try inbox.setQueue(missing, of: offering.id)
             publishProgress(of: offering)
-            for file in missing { try transport.start(file, of: offering.id) }
-            if missing.isEmpty { install(offering, from: inbox) }
+            if missing.isEmpty { install(offering, from: inbox) } else { startNext(of: offering) }
         } catch {
             stop(offering, because: error)
+        }
+    }
+
+    /// Keeps a few parts under way. While Cairn is closed, its download extension
+    /// does this.
+    private func startNext(of offering: ModelWeightsOffering) {
+        guard let inbox else { return }
+        let busy = underWay[offering.id, default: []].union(retrying[offering.id] ?? [])
+        do {
+            for part in try inbox.takeNext(of: offering.id, running: busy.count) {
+                guard start(part, of: offering) else { return }
+            }
+        } catch {
+            stop(offering, because: error)
+        }
+    }
+
+    private func start(_ part: ModelWeightsOffering.Part, of offering: ModelWeightsOffering) -> Bool {
+        do {
+            try transport.start(part, of: offering.id)
+            underWay[offering.id, default: []].insert(part.name)
+            return true
+        } catch {
+            stop(offering, because: error)
+            return false
         }
     }
 
@@ -115,6 +160,11 @@ public final class ModelWeightsManager {
         problems[offering.id] = nil
         // The folder goes first, so that nothing arriving meanwhile is kept.
         inbox?.remove(offering.id)
+        retrying[offering.id] = nil
+        underWay[offering.id] = nil
+        // It must not touch the parts of a download started after this.
+        installing[offering.id]?.cancel()
+        await installing[offering.id]?.value
         await transport.cancel(offering.id)
         states[offering.id] = .absent
         received[offering.id] = nil
@@ -134,19 +184,29 @@ public final class ModelWeightsManager {
             }
             guard state(of: offering) != .checking, problems[id] == nil else { continue }
             publishProgress(of: offering)
-            var lost = await lostFiles(of: offering, in: inbox)
-            if !lost.isEmpty {
-                // A file that has just finished may be on its way into the inbox.
+            var running = await runningParts(of: offering)
+            let known = running.union(retrying[id] ?? []).union(inbox.queue(of: id).map(\.name))
+            if missingParts(of: offering, in: inbox).contains(where: { !known.contains($0.name) }) {
+                // A part that has just finished may be on its way into the inbox.
                 try? await Task.sleep(for: grace)
-                lost = await lostFiles(of: offering, in: inbox)
+                running = await runningParts(of: offering)
             }
-            // Cancelled, or taken further by an event, while this waited.
-            guard inbox.models.contains(id), state(of: offering) != .checking, state(of: offering) != .installed
-            else { continue }
-            if !lost.isEmpty {
-                stop(offering, because: nil)
-            } else if missingFiles(of: offering, in: inbox).isEmpty {
+            // Cancelled, stopped, or taken further by an event, while this waited.
+            guard wanted(id) != nil else { continue }
+            underWay[id] = running
+            let missing = missingParts(of: offering, in: inbox)
+            if missing.isEmpty {
                 install(offering, from: inbox)
+            } else if spaceProblem(for: missing) != nil {
+                stop(offering, because: nil)
+            } else {
+                do {
+                    let busy = running.union(retrying[id] ?? [])
+                    try inbox.setQueue(missing.filter { !busy.contains($0.name) }, of: id)
+                    startNext(of: offering)
+                } catch {
+                    stop(offering, because: error)
+                }
             }
         }
     }
@@ -155,19 +215,52 @@ public final class ModelWeightsManager {
         switch event {
         case .received(let bytes, let model, let file):
             guard let offering = wanted(model) else { return }
+            underWay[model, default: []].insert(file)
             received[model, default: [:]][file] = bytes
             publishProgress(of: offering)
-        case .finished(let model, _):
+        case .finished(let model, let file):
             guard let offering = wanted(model), let inbox else { return }
-            if missingFiles(of: offering, in: inbox).isEmpty {
+            underWay[model]?.remove(file)
+            if missingParts(of: offering, in: inbox).isEmpty {
                 install(offering, from: inbox)
             } else {
                 publishProgress(of: offering)
+                startNext(of: offering)
             }
-        case .failed(let error, let model):
+        case .failed(let error, let model, let file):
             guard let offering = wanted(model) else { return }
-            stop(offering, because: error)
+            underWay[model]?.remove(file)
+            retry(file, of: offering, after: error)
         }
+    }
+
+    /// Tries a part again whose connection broke, while the others go on.
+    private func retry(_ name: String, of offering: ModelWeightsOffering, after error: any Error) {
+        let id = offering.id
+        let count = (failures[id]?[name] ?? 0) + 1
+        failures[id, default: [:]][name] = count
+        guard count <= Self.maximumRetries, Self.isBrokenConnection(error) else {
+            stop(offering, because: error)
+            return
+        }
+        received[id]?[name] = nil
+        publishProgress(of: offering)
+        retrying[id, default: []].insert(name)
+        Task {
+            try? await Task.sleep(for: retryDelay * count)
+            // Not when it was cancelled or stopped meanwhile.
+            guard retrying[id]?.remove(name) != nil, wanted(id) != nil, let inbox,
+                  let part = missingParts(of: offering, in: inbox).first(where: { $0.name == name })
+            else { return }
+            _ = start(part, of: offering)
+        }
+    }
+
+    static func isBrokenConnection(_ error: any Error) -> Bool {
+        let codes: [URLError.Code] = [
+            .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+        ]
+        return (error as? URLError).map { codes.contains($0.code) } ?? false
     }
 
     /// The model, if its download is still wanted and hasn't got further.
@@ -178,32 +271,32 @@ public final class ModelWeightsManager {
         return offering
     }
 
-    private func missingFiles(of offering: ModelWeightsOffering, in inbox: WeightsInbox) -> [ModelWeightsOffering.File] {
-        offering.files.filter {
-            ModelWeightsStore.size(of: inbox.folder(for: offering.id).appending(path: $0.name)) != $0.bytes
+    private func missingParts(of offering: ModelWeightsOffering, in inbox: WeightsInbox) -> [ModelWeightsOffering.Part] {
+        let folder = inbox.folder(for: offering.id)
+        return offering.files.flatMap { file in
+            file.parts(of: partBytes).filter { !ModelWeightsStore.isHere($0, of: file, in: folder) }
         }
     }
 
-    /// Files that are neither here nor on their way.
-    private func lostFiles(of offering: ModelWeightsOffering, in inbox: WeightsInbox) async -> Set<String> {
-        // Asked first: a file that finishes in between is then in both.
-        let pending = (try? await transport.pendingFiles(of: offering.id)) ?? []
-        return Set(missingFiles(of: offering, in: inbox).map(\.name)).subtracting(pending)
+    private func runningParts(of offering: ModelWeightsOffering) async -> Set<String> {
+        (try? await transport.pendingFiles(of: offering.id)) ?? []
     }
 
     private func publishProgress(of offering: ModelWeightsOffering) {
         guard let inbox else { return }
-        let missing = missingFiles(of: offering, in: inbox)
+        let missing = missingParts(of: offering, in: inbox)
         let partial = missing.reduce(0) { $0 + min(received[offering.id]?[$1.name] ?? 0, $1.bytes) }
         let here = offering.downloadBytes - missing.reduce(0) { $0 + $1.bytes }
         states[offering.id] = .downloading(received: here + partial)
     }
 
-    /// Ends a download that can't go on. Finished files stay for the next try.
+    /// Ends a download that can't go on. Finished parts stay for the next try.
     private func stop(_ offering: ModelWeightsOffering, because error: (any Error)?) {
         problems[offering.id] = stopMessage(for: offering, error)
         states[offering.id] = .absent
         received[offering.id] = nil
+        retrying[offering.id] = nil
+        underWay[offering.id] = nil
         stopping.insert(offering.id)
         Task {
             await transport.cancel(offering.id)
@@ -212,17 +305,17 @@ public final class ModelWeightsManager {
     }
 
     private func stopMessage(for offering: ModelWeightsOffering, _ error: (any Error)?) -> String {
-        if let inbox, let reason = spaceProblem(for: missingFiles(of: offering, in: inbox)) { return reason }
+        if let inbox, let reason = spaceProblem(for: missingParts(of: offering, in: inbox)) { return reason }
         if let error, Self.isOutOfSpace(error) {
             return "This iPhone ran out of space. Free some, then download again."
         }
         let reason = error.map { " \($0.localizedDescription)" } ?? ""
-        return "The download stopped.\(reason) Files that are complete were kept."
+        return "The download stopped.\(reason) What had arrived was kept, so Download goes on from there."
     }
 
-    private func spaceProblem(for files: [ModelWeightsOffering.File]) -> String? {
-        let needed = files.reduce(0) { $0 + $1.bytes } + Self.reservedBytes
-        guard !files.isEmpty, let free = freeBytes(), free < needed else { return nil }
+    private func spaceProblem(for parts: [ModelWeightsOffering.Part]) -> String? {
+        let needed = parts.reduce(0) { $0 + $1.bytes } + Self.reservedBytes
+        guard !parts.isEmpty, let free = freeBytes(), free < needed else { return nil }
         return "Not enough space. This needs \(Self.format(needed)) free, and \(Self.format(free)) is."
     }
 
@@ -240,24 +333,27 @@ public final class ModelWeightsManager {
 
     private func install(_ offering: ModelWeightsOffering, from inbox: WeightsInbox) {
         states[offering.id] = .checking
-        Task {
+        installing[offering.id] = Task {
+            defer { installing[offering.id] = nil }
             let folder = inbox.folder(for: offering.id)
             do {
+                try await ModelWeightsStore.join(offering.files, partBytes: partBytes, in: folder)
                 let isGenuine = try await ModelWeightsStore.matches(offering.files, in: folder)
                 // Cancelled meanwhile.
-                guard state(of: offering) == .checking, inbox.models.contains(offering.id) else { return }
+                guard !Task.isCancelled, state(of: offering) == .checking, inbox.models.contains(offering.id) else { return }
                 guard isGenuine else {
                     inbox.remove(offering.id)
                     states[offering.id] = .absent
                     problems[offering.id] = "The files that arrived aren't the expected ones, so they were deleted. Try again."
                     return
                 }
+                inbox.removeQueue(of: offering.id)
                 try ModelWeightsStore.install(folder, as: offering.id, in: loader.root)
                 // Also allows another try after files that couldn't be loaded.
                 loader.refresh()
                 refreshInstalled()
             } catch {
-                guard state(of: offering) == .checking else { return }
+                guard !Task.isCancelled, state(of: offering) == .checking else { return }
                 stop(offering, because: error)
             }
         }

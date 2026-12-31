@@ -59,17 +59,23 @@ final class ModelWeightsUITests: XCTestCase {
         app.startDownload(download)
         try app.waitForDownload(past: 0.05)
         // Quickly from here: on a fast connection it takes ten seconds in all.
-        log("closing Cairn at \(app.downloadedShare)")
+        let shareWhenClosed = app.downloadedShare
+        log("closing Cairn at \(shareWhenClosed)")
         app.terminate()
         app.launch()
         let advanced = app.element("advanced-settings")
         XCTAssertTrue(advanced.waitForExistence(timeout: 30))
         advanced.tap()
-        if app.element("weights-progress").waitForExistence(timeout: 5) {
-            log("relaunched, at \(app.downloadedShare)")
-        } else {
-            log("relaunched, no progress on the screen")
+        app.reach(app.element("weights-row"))
+        // On a fast connection it can already be over.
+        let goesOn = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["weights-progress", "weights-checking", "weights-installed"])).firstMatch
+        XCTAssertTrue(goesOn.waitForExistence(timeout: 10), "The download was lost")
+        if goesOn.identifier == "weights-progress", let value = goesOn.value as? String,
+           let percent = Double(value.filter { $0.isNumber || $0 == "." }) {
+            XCTAssertGreaterThanOrEqual(percent / 100, shareWhenClosed - 0.1, "Only the parts under way may be lost")
         }
+        log("relaunched: \(goesOn.identifier) \(goesOn.value ?? "")")
         XCUIDevice.shared.press(.home)
         log("Cairn is in the background")
         Thread.sleep(forTimeInterval: Double(environment["CAIRN_BACKGROUND_SECONDS"] ?? "") ?? 30)

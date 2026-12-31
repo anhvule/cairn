@@ -17,15 +17,37 @@ struct WeightsDownloader: BADownloaderExtension {
         do {
             let kept = try WeightsInbox()?.receive(file, identifier: download.identifier) ?? false
             log.notice("\(download.identifier, privacy: .public) finished, kept: \(kept)")
+            if kept { startNext(after: download) }
         } catch {
             log.error("\(download.identifier, privacy: .public) was lost: \(error, privacy: .public)")
         }
     }
 
-    /// Cairn sees that the file is missing and offers to go on.
+    /// Cairn isn't there to do it. After a failure it starts nothing: without a
+    /// connection that would go on for ever. Cairn goes on when it is opened.
+    private func startNext(after finished: BADownload) {
+        guard let inbox = WeightsInbox(), let (model, name) = WeightsInbox.parts(of: finished.identifier) else { return }
+        do {
+            let manager = BADownloadManager.shared
+            // Several parts can arrive at the same time.
+            starting.lock()
+            defer { starting.unlock() }
+            let running = try manager.fetchCurrentDownloads().compactMap { WeightsInbox.parts(of: $0.identifier) }
+                .filter { $0.model == model && $0.file != name }
+            for part in try inbox.takeNext(of: model, running: running.count) {
+                try manager.scheduleDownload(part.download(of: model))
+                log.notice("\(part.name, privacy: .public) started")
+            }
+        } catch {
+            log.error("Nothing started after \(name, privacy: .public): \(error, privacy: .public)")
+        }
+    }
+
+    /// Cairn sees that the part is missing and fetches it again.
     func backgroundDownload(_ download: BADownload, failedWithError error: any Error) {
         log.error("\(download.identifier, privacy: .public) failed: \(error, privacy: .public)")
     }
 }
 
+private let starting = NSLock()
 private let log = Logger(subsystem: "dev.cairn", category: "WeightsDownloader")

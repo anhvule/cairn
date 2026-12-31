@@ -5,12 +5,14 @@ Status: accepted, 2026-12-31. Checked in the simulator. **Not checked on an iPho
 ## Decision
 
 - **Files:** Qwen3 1.7B in 4-bit and 8-bit, from the public `mlx-community` repositories on Hugging Face. Cairn hosts nothing and bundles nothing. `model-weights-catalog.json` lists four files for each model, with an address pinned to one commit, the size and the SHA-256. Sizes and hashes were computed from downloaded copies.
-- **Background Assets, one download for each file.** iOS does the downloading, so it goes on when Cairn is in the background or closed. A finished file goes to whichever is running: the app, or the `WeightsDownloader` extension. Without the extension iOS deletes it.
+- **Background Assets, in parts of 32 MB, three at a time.** iOS does the downloading, so it goes on when Cairn is in the background or closed. A finished part goes to whichever is running: the app, or the `WeightsDownloader` extension. Without the extension iOS deletes it.
 - **A shared inbox.** Both put the file in a folder in the app group. That folder is also the record that somebody wants the model, so a relaunch finds its place from the disk and from iOS's list of downloads. Cancel removes the folder first, so nothing that arrives later is kept.
 - **Checked before it counts.** When all files are there, Cairn compares size and SHA-256, then renames the folder into `Documents/models`. A model is installed whole or not at all. The extension doesn't check: it has little time, and Cairn has to be opened to use the model anyway. So a download that ends in the background is installed when Cairn is next opened.
 - **Memory** shown is the size of the weights plus 650 MB, the same sum that decides whether MLX may load them ([0016](0016-mlx-backend.md)). A model above 45% of the device's RAM can't be downloaded or used, and the row says why.
 - **Space:** a download needs its size plus 500 MB free. A disk that fills up midway is named as the reason.
-- **After a failure** the finished files stay, and Download fetches only the missing ones. "Discard this download" removes them.
+- **After a broken connection** only the parts under way start again, at most 96 MB. Background Assets can't resume a failed download, but Hugging Face serves any stretch of a file. iOS would open all 31 parts at once and lose some of each, so `queue.json` in the inbox lists the parts nobody has started, and Cairn or the extension starts the next one when a part arrives.
+- **Trying again:** Cairn tries a broken part up to five times, then stops with the reason, and Download goes on from there. Opening Cairn goes on with a download that broke off while it was closed. "Discard this download" removes what had arrived.
+- **Joining:** when all parts are there, each is added to the file and deleted, so this needs room for one part more. It can be interrupted anywhere. The SHA-256 is that of the whole file.
 - **Deleting** shows how much was freed. Deleting the model in use goes back to Apple's model.
 - **Mobile data** is allowed. The text beside the button says so.
 
@@ -45,6 +47,18 @@ At 20:12:38, with Cairn closed, the extension received the weights and kept them
 With the real files put back in the inbox by hand, launching Cairn installed them without opening Advanced. With one byte of the weights changed, it deleted them instead.
 
 Unit tests cover wrong content, too little space before and during a download, failure, cancel at each stage, relaunch, and files that arrive or get lost while Cairn is closed. A UI test goes through download, cancel, use and delete with made-up models.
+
+**A broken connection**, 2027-01-01, same simulator: a server on the Mac with the real files at 40 MB/s, cut off twice.
+
+| Sent | What happened |
+|---|---|
+| 222 MB | every connection cut, Cairn open; three parts tried again after 3 s |
+| 416 MB | Cairn closed; the extension starts the next parts |
+| 608 MB | every connection cut and the server gone for 5 s, Cairn still closed |
+| 610 MB | Cairn opened again; the download goes on |
+| 1,001 MB | installed, with the right SHA-256 |
+
+So 22 MB of 979.5 were sent twice. Before this change, each cut started the 968 MB file again. How soon iOS starts the extension's downloads on an iPhone is not known.
 
 **Ask on the downloaded model** was run outside the app, because stock MLX can't start in a simulator ([0016](0016-mlx-backend.md)). The files Cairn had installed were copied out, widened to `float32` and run with the patched MLX in `playground/mlx-simulator-cpu`, Release, on the Mac's CPU. Two of the sample questions (`CAIRN_EVAL_CASES=1-2`), 20:45 to 21:07: both got full marks for the answer and the citation. The second answer also had a raw note id in its text. Apple's contextual embedder couldn't be loaded in that run, so it says nothing about search. The app itself has not answered with a downloaded model; that needs an iPhone.
 

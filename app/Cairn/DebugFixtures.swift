@@ -97,7 +97,7 @@ private final class PacedTransport: ModelWeightsTransport {
 
     init(inbox: WeightsInbox) { self.inbox = inbox }
 
-    func start(_ file: ModelWeightsOffering.File, of model: String) throws {
+    func start(_ file: ModelWeightsOffering.Part, of model: String) throws {
         let identifier = WeightsInbox.identifier(model: model, file: file.name)
         running[identifier] = Task {
             for step in 1...20 {
@@ -112,7 +112,7 @@ private final class PacedTransport: ModelWeightsTransport {
                 try inbox.receive(made, identifier: identifier)
                 onEvent?(.finished(model: model, file: file.name))
             } catch {
-                onEvent?(.failed(error, model: model))
+                onEvent?(.failed(error, model: model, file: file.name))
             }
         }
     }
