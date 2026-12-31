@@ -186,22 +186,6 @@ private func storedPassages(_ url: URL) throws -> [String] {
     return try ModelContext(container).fetch(FetchDescriptor<ChunkRecord>()).map(\.passage).sorted()
 }
 
-/// Waits for `condition`, and fails the test if it doesn't come true.
-@MainActor
-func eventually(
-    within limit: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation,
-    _ condition: () async throws -> Bool
-) async throws {
-    let end = ContinuousClock.now + limit
-    while try await !condition() {
-        guard ContinuousClock.now < end else {
-            Issue.record("still not true after \(limit)", sourceLocation: sourceLocation)
-            throw CancellationError()
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-}
-
 /// An embedder whose model can't be loaded.
 private struct FailingEmbedder: Embedder {
     let id = "fake"
