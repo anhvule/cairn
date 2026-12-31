@@ -7,21 +7,29 @@ struct CairnApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch launch {
-            case .ready(let engine):
-                NoteListView(engine: engine)
+            Group {
+                switch launch {
+                case .ready(let engine):
+                    NoteListView(engine: engine)
+                        .tint(.readableTint)
+                case .benchmark(let benchmark):
+                    NavigationStack {
+                        BenchmarkView(autostart: benchmark)
+                    }
                     .tint(.readableTint)
-            case .benchmark(let benchmark):
-                NavigationStack {
-                    BenchmarkView(autostart: benchmark)
+                case .failed(let message):
+                    ContentUnavailableView(
+                        "Cairn can't open your notes",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(message)
+                    )
                 }
-                .tint(.readableTint)
-            case .failed(let message):
-                ContentUnavailableView(
-                    "Cairn can't open your notes",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(message)
-                )
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification)
+            ) { _ in
+                // About 1 GB, by far the most Cairn holds. The next question loads it again.
+                MLXLanguageModelLoader.shared.unload()
             }
         }
     }

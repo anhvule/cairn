@@ -82,6 +82,8 @@ public final class ModelWeightsManager {
                 UserDefaults.standard.removeObject(forKey: ModelWeightsStore.selectionKey)
                 MLXLanguageModelLoader.shared.refresh()
             }
+            // The model may still be in memory, with its files gone.
+            MLXLanguageModelLoader.shared.unload()
             refreshInstalled()
         } catch {
             lastError = error.localizedDescription

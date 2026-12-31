@@ -9,22 +9,37 @@ public struct SpotlightIndex {
     let domain: String
     private let save: ([CSSearchableItem]) -> Void
     private let delete: ([String]) -> Void
+    /// Removes everything under `domain`, then calls back, also when it failed.
+    private let clear: (@escaping @MainActor () -> Void) -> Void
 
     init(
         domain: String,
         save: @escaping ([CSSearchableItem]) -> Void,
-        delete: @escaping ([String]) -> Void
+        delete: @escaping ([String]) -> Void,
+        clear: @escaping (@escaping @MainActor () -> Void) -> Void
     ) {
         self.domain = domain
         self.save = save
         self.delete = delete
+        self.clear = clear
     }
 
     public init(domain: String = "dev.cairn.notes") {
         self.init(
             domain: domain,
             save: { CSSearchableIndex.default().indexSearchableItems($0) { _ in } },
-            delete: { CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: $0) { _ in } })
+            delete: { CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: $0) { _ in } },
+            clear: { done in
+                CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domain]) { _ in
+                    Task { @MainActor in done() }
+                }
+            })
+    }
+
+    /// Starts over, so that nothing stays from notes that are gone. `notes` is
+    /// read after the clearing: a note may be captured or deleted meanwhile.
+    func rebuild(_ notes: @escaping @MainActor () -> [Note]) {
+        clear { index(notes()) }
     }
 
     func index(_ notes: [Note]) {

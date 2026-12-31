@@ -19,7 +19,7 @@ struct ModelWeightsTests {
     @MainActor
     func unpublishedDoesNotDownload() async {
         let offering = ModelWeightsOffering(
-            id: "qwen3-1.7b-4bit",
+            id: "unpublished-\(UUID().uuidString)",
             displayName: "Qwen3 1.7B (4-bit)",
             downloadBytes: 100,
             estimatedMemoryBytes: 1_000
@@ -51,7 +51,7 @@ struct ModelWeightsTests {
         defer { try? FileManager.default.removeItem(at: temp) }
 
         let offering = ModelWeightsOffering(
-            id: "qwen3-1.7b-4bit",
+            id: "fixture-\(UUID().uuidString)",
             displayName: "Test",
             downloadBytes: 16,
             estimatedMemoryBytes: 1_000,

@@ -10,6 +10,9 @@ struct SpotlightIndexTests {
     @MainActor private final class Recorder {
         var items: [String: CSSearchableItem] = [:]
         var saves = 0
+        /// Set to answer a clearing later, by calling `finishClearing`.
+        var holdsClearing = false
+        var finishClearing: (() -> Void)?
 
         var index: SpotlightIndex {
             SpotlightIndex(
@@ -18,7 +21,14 @@ struct SpotlightIndexTests {
                     self.saves += 1
                     for item in items { self.items[item.uniqueIdentifier] = item }
                 },
-                delete: { ids in ids.forEach { self.items[$0] = nil } })
+                delete: { ids in ids.forEach { self.items[$0] = nil } },
+                clear: { done in
+                    self.finishClearing = {
+                        self.items = self.items.filter { $0.value.domainIdentifier != "dev.cairn.tests" }
+                        done()
+                    }
+                    if !self.holdsClearing { self.finishClearing?() }
+                })
         }
 
         func attributes(_ note: Note) -> CSSearchableItemAttributeSet? {
@@ -99,5 +109,43 @@ struct SpotlightIndexTests {
         recorder.items = [:]
         _ = try engine(.file(url))
         #expect(recorder.attributes(note)?.textContent == "Buy oat milk")
+    }
+
+    @Test("Opening a store removes items whose notes are gone, and no other app's")
+    func leftovers() throws {
+        let url = URL.temporaryDirectory.appending(path: "CairnTests-\(UUID().uuidString)/Cairn.store")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let note = try engine(.file(url)).capture(text: "Buy oat milk")
+        for (id, domain) in [("gone", "dev.cairn.tests"), ("other", "com.example")] {
+            recorder.items[id] = CSSearchableItem(
+                uniqueIdentifier: id, domainIdentifier: domain,
+                attributeSet: CSSearchableItemAttributeSet(contentType: .text))
+        }
+        _ = try engine(.file(url))
+        #expect(Set(recorder.items.keys) == [note.id.uuidString, "other"])
+    }
+
+    // Without its answer no note would be indexed after a launch.
+    @Test("The device's own Spotlight index answers when it has been cleared")
+    func realClearing() async throws {
+        var asked = false
+        SpotlightIndex(domain: "dev.cairn.tests.\(UUID().uuidString)").rebuild {
+            asked = true
+            return []
+        }
+        try await eventually { asked }
+    }
+
+    @Test("Notes captured or deleted while Spotlight is being cleared end up right")
+    func changesWhileClearing() throws {
+        let url = URL.temporaryDirectory.appending(path: "CairnTests-\(UUID().uuidString)/Cairn.store")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let old = try engine(.file(url)).capture(text: "Buy oat milk")
+        recorder.holdsClearing = true
+        let engine = try engine(.file(url))
+        let new = try engine.capture(text: "Call the dentist")
+        try engine.delete(old.id)
+        recorder.finishClearing?()
+        #expect(Set(recorder.items.keys) == [new.id.uuidString])
     }
 }

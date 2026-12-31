@@ -1,5 +1,6 @@
 import CairnCore
 import Foundation
+import os
 import Testing
 
 /// What VoiceOver is told while an answer streams in.
@@ -68,19 +69,51 @@ struct AskSessionTests {
         #expect(spoken.lines == [session.failure])
     }
 
-    @Test("Closing Ask mid-answer announces nothing")
+    @Test("Closing Ask mid-answer announces nothing, and a question asked straight after gets its own answer")
     func resetIsSilent() async throws {
-        let model = ScriptedModel(.text(["One ", "two"]), beforeFragment: {
-            try? await Task.sleep(for: .milliseconds(50))
+        let model = ScriptedModel(.text((1...20).map { "word\($0) " }), beforeFragment: {
+            try? await Task.sleep(for: .milliseconds(20))
+        })
+        let spoken = Spoken()
+        let session = AskSession { spoken.lines.append($0) }
+        let engine = try engine(model)
+        session.question = "What is the hiring plan?"
+        session.ask(engine)
+        try await eventually { session.answer != nil }
+        #expect(session.isAnswering, "the answer must still be arriving")
+        session.reset()
+
+        // Straight away, so the stopped task ends while this one is running.
+        session.question = "How many engineers?"
+        let held = OSAllocatedUnfairLock(initialState: true)
+        session.ask(try self.engine(ScriptedModel(.text(["Two ", "engineers."]), beforeFragment: {
+            while held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+        })))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.isAnswering, "the stopped task ended the new one")
+        #expect(session.answer == nil, "the stopped answer came back")
+        held.withLock { $0 = false }
+        try await eventually { !session.isAnswering }
+
+        #expect(session.answer?.text == "Two engineers.")
+        #expect(spoken.lines == ["Answer ready. Two engineers."])
+    }
+
+    @Test("Closing Ask mid-answer leaves nothing behind")
+    func resetAlone() async throws {
+        let model = ScriptedModel(.text(["One ", "two ", "three"]), beforeFragment: {
+            try? await Task.sleep(for: .milliseconds(30))
         })
         let spoken = Spoken()
         let session = AskSession { spoken.lines.append($0) }
         session.question = "What is the hiring plan?"
         session.ask(try engine(model))
+        try await eventually { session.answer != nil }
         session.reset()
 
         try await Task.sleep(for: .milliseconds(300))
 
         #expect(spoken.lines.isEmpty)
+        #expect(session.answer == nil && session.failure == nil && !session.isAnswering)
     }
 }

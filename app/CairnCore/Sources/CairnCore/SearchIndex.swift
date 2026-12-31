@@ -30,6 +30,10 @@ final class SearchIndex {
     /// Rebuilds every vector when the embedder identity changes.
     func replaceEmbedder(_ embedder: (any Embedder)?, notes: [Note]) {
         guard !uses(embedder) else { return }
+        // The running task waits for the old embedder, which may take long.
+        // What it still brings back is thrown away in `index(note:)`.
+        indexing?.cancel()
+        indexing = nil
         self.embedder = embedder
         deleteAllChunks()
         rows = []
@@ -40,11 +44,15 @@ final class SearchIndex {
     /// Queues notes behind those already waiting, so that a capture during a
     /// full re-index doesn't cut it short.
     func scheduleIndex(notes: [Note]) {
+        // An older copy of the same note would be embedded for nothing.
+        let ids = Set(notes.map(\.id))
+        waiting.removeAll { ids.contains($0.id) }
         waiting += notes
         guard indexing == nil else { return }
         indexing = Task { [weak self] in
-            while let note = self?.nextWaiting() { await self?.index(note: note) }
-            self?.indexing = nil
+            while !Task.isCancelled, let note = self?.nextWaiting() { await self?.index(note: note) }
+            // A cancelled task has been replaced: `indexing` is the newer one.
+            if !Task.isCancelled { self?.indexing = nil }
         }
     }
 
@@ -63,7 +71,8 @@ final class SearchIndex {
         // Vectors of words no longer in the note go now. The others stay until
         // there are new ones: there may be no embedder to make them, or it may fail.
         if Set(storedPassages(of: note.id)) != Set(pieces) { remove(noteID: note.id) }
-        guard let embedder, !pieces.isEmpty else { return }
+        // The note may have been deleted while it was queued.
+        guard let embedder, !pieces.isEmpty, isStored(note.id) else { return }
         do {
             let vectors = try await embedder.embed(pieces)
             // Meanwhile the embedder may have been switched, the note deleted, or

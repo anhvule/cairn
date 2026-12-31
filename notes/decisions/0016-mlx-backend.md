@@ -15,7 +15,9 @@ Advanced settings offer **Apple Intelligence** or **MLX** for Ask and Enrichment
 - **Thinking is off.** Cairn doesn't declare the reasoning capability, and the adapter then tells Qwen3 not to think.
 - **Context budget:** 4,096 tokens, counted with the model's own tokenizer. The model can read 40,960, but each token held costs about 112 KB (calculated), so Cairn uses a tenth of that. It is half of what the system model reports on the 15 Pro Max (8,192), so long notes are split sooner and Ask reads fewer notes at once.
 - **Weights** are a folder in `Documents/models` with `config.json`, the tokenizer files and `.safetensors`. The chosen folder is used, or else the first complete one. #19 adds the download.
-- **Switching takes effect at once.** Pending notes go to the new model. Leaving MLX frees its memory.
+- **Switching takes effect at once.** Pending notes go to the new model. Leaving MLX frees its memory, and a request made after that waits until it has been freed: freeing also cancels a load in progress, so a quick switch back could otherwise lose the new one. That wait is a small wrapper around the type (`DelayedLanguageModel`).
+- **Memory is also freed** on a memory warning, and when weights are deleted. An answer in progress finishes first. One that was still waiting for the model to load fails with "The model is busy. Try again in a moment."
+- **Weights that arrive while Cairn runs** are picked up within two seconds, or by the next question.
 - **Memory:** before loading, the size of the weights plus 650 MB must fit in what iOS says the app may still use (`os_proc_available_memory`). The 650 MB is about 470 MB for a full context (calculated) plus the 146 MB spike 15 measured beside the weights.
 - **A model that can't run is an availability state,** like Apple's: needs a real iPhone, no weights, not enough memory, couldn't be loaded. Each has its own message. After a failed load Cairn doesn't try again until Advanced is opened.
 

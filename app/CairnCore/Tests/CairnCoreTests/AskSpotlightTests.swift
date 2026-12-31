@@ -44,6 +44,30 @@ struct AskSpotlightTests {
         #expect(finds.citations[1].passage == "Buy oat milk")
     }
 
+    @Test("Notes that arrive after the last words are still cited, without repeating an answer that has them")
+    func lateFinds() async throws {
+        let note = Note(id: UUID(), text: "Buy oat milk", createdAt: .now)
+        let finds = SpotlightFinds(notes: [note])
+        let late = AsyncStream<String> { continuation in
+            continuation.yield("Oat")
+            continuation.yield("Oat milk.")
+            continuation.finish()
+        }
+        var sent: [Answer] = []
+        let last = try await finds.answers(from: late, text: { $0 }) { answer in
+            sent.append(answer)
+            if answer.text == "Oat milk." { finds.add([item(note.id.uuidString)]) }
+        }
+        #expect(sent.map(\.text) == ["Oat", "Oat milk.", "Oat milk."])
+        #expect(sent.map(\.citations.count) == [0, 0, 1])
+        #expect(last == sent.last)
+
+        let again = AsyncStream<String> { $0.yield("Oat milk."); $0.finish() }
+        sent = []
+        _ = try await finds.answers(from: again, text: { $0 }) { sent.append($0) }
+        #expect(sent.map(\.notes) == [[note]])
+    }
+
     private func item(_ id: String) -> CSSearchableItem {
         CSSearchableItem(
             uniqueIdentifier: id, domainIdentifier: nil,

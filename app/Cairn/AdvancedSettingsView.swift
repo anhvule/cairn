@@ -51,6 +51,7 @@ struct AdvancedSettingsView: View {
                 .modifier(ReadableChoices())
                 .accessibilityIdentifier("backend-picker")
                 .onChange(of: backend) {
+                    LanguageModelBackend.stored = backend
                     use(backend)
                 }
                 if backend == .mlx, let notice = MLXLanguageModelLoader.shared.availability.notice {
