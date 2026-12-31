@@ -16,3 +16,7 @@ Option 2. The project's point is on-device, and the entitlement adds setup work.
 ## Consequences
 - In week 4, document where chat with my notes hits the 4K limit.
 - Week 7's comparison covers Private Cloud Compute.
+
+## Update (Ask v1, #12)
+
+On the iOS 27.2 simulator (`contextSize` 4096), multi-turn Ask with ~4 long turns plus retrieval can exceed the window; Cairn trims older turns and retries once on overflow. Long notes are packed as passage chunks, so several large notes or a wide semantic hit list can force **omitted passages** before the model runs. That is the main on-device pain point; Private Cloud Compute's 32K context would mainly help **long threads** and **many cited passages at once**, not replacing local retrieval.

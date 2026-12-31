@@ -1,0 +1,3 @@
+timestamp,prompt,backend,ttft_ms,tokens_per_s,peak_memory_mb,thermal_start,thermal_end,battery_delta
+2026-12-15T07:30:00Z,short-summary,system,0,0,0,nominal,nominal,0.000
+# Placeholder row: run Benchmark on iPhone 15 Pro Max and replace with exported CSV.

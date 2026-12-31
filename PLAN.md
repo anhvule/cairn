@@ -61,13 +61,18 @@ General sources: 3Blue1Brown's *Neural networks* and *Transformers* videos, and 
 ## Facts to check yourself (from research on 2026-12-10)
 
 - **Context window on the 15 Pro Max:** probably 4K tokens (an Apple engineer on the forums); the WWDC26 sample printed 8192, likely on a Core Advanced device. Read `SystemLanguageModel.default.contextSize` at runtime in week 1.
+  - **Measured on the 15 Pro Max (iOS 27.3, 2026-12-10): `contextSize` = 8192**, not the 4K expected above.
+  - `tokenCount(for:)` on the phone: 17 for a 67-character sentence, 161 for 679 characters (that sentence ten times), 69 for a two-field `@Generable` schema. [Probe](playground/spike-3-language-model/README.md).
+  - The iOS 27.2 simulator reported 4096, so don't take limits from the simulator.
 - **Image `Attachment` on AFM 3 Core:** may need Core Advanced. Test in week 3.
+  - **Not checked on the 15 Pro Max yet (2026-12-15).** Ask uses Vision's text from `OCRTool` on the image file instead of prompt attachments.
 - **Foundation Models adapters:** deprecated. The toolkit doesn't work with OS 27. Out of scope.
 - **Core ML:** now for non-neural models only. Neural models use **Core AI**.
 - **MLX Swift LLM packages:** moved to [`ml-explore/mlx-swift-lm`](https://github.com/ml-explore/mlx-swift-lm) (3.33.0 at time of writing). Its `MLXFoundationModels` module needs the iOS 27 SDK.
 - **Models to try on 8 GB, at 4-bit:**
   - In the `mlx-swift-lm` registry: Gemma 3 1B (QAT), Qwen3 1.7B / 4B, Llama 3.2 1B / 3B, Gemma 4 E2B / E4B.
   - Phi-4-mini is named by blogs but is not in that list. Measure memory yourself before trusting any model.
+  - **Measured on the 15 Pro Max (2026-12-10): Qwen3-1.7B** uses 1.06 GB at 4-bit (43 tok/s) and 1.92 GB at 8-bit (25 tok/s). [Results](benchmarks/spike-15/README.md).
 
 ## Sources
 
