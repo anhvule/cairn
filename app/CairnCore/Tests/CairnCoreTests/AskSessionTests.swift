@@ -11,6 +11,32 @@ struct AskSessionTests {
         var lines: [String] = []
     }
 
+    /// The framework may hold back the first few, so half of them must be enough.
+    private let tenWords = (1...10).map { "word\($0) " }
+
+    /// Stops a model before one of its fragments until the test lets it go on,
+    /// so that nothing depends on how busy the Mac is.
+    private final class Gate: Sendable {
+        private let state = OSAllocatedUnfairLock(initialState: (passed: 0, isOpen: false))
+        private let free: Int
+
+        /// - Parameter free: how many fragments pass before it closes.
+        init(after free: Int) { self.free = free }
+
+        func open() { state.withLock { $0.isOpen = true } }
+
+        func wait() async {
+            let mustWait = state.withLock { state in
+                state.passed += 1
+                return state.passed > free
+            }
+            // A cancelled task waits too: its fragments then come late.
+            while mustWait, !state.withLock({ $0.isOpen }) {
+                await Task.detached { try? await Task.sleep(for: .milliseconds(5)) }.value
+            }
+        }
+    }
+
     private func engine(_ model: ScriptedModel) throws -> CairnEngine {
         let engine = try CairnEngine(
             storage: .inMemory, model: model, availability: { .available },
@@ -71,9 +97,8 @@ struct AskSessionTests {
 
     @Test("Closing Ask mid-answer announces nothing, and a question asked straight after gets its own answer")
     func resetIsSilent() async throws {
-        let model = ScriptedModel(.text((1...20).map { "word\($0) " }), beforeFragment: {
-            try? await Task.sleep(for: .milliseconds(20))
-        })
+        let first = Gate(after: 5), second = Gate(after: 0)
+        let model = ScriptedModel(.text(tenWords), beforeFragment: { await first.wait() })
         let spoken = Spoken()
         let session = AskSession { spoken.lines.append($0) }
         let engine = try engine(model)
@@ -84,15 +109,14 @@ struct AskSessionTests {
         session.reset()
 
         // Straight away, so the stopped task ends while this one is running.
-        session.question = "How many engineers?"
-        let held = OSAllocatedUnfairLock(initialState: true)
-        session.ask(try self.engine(ScriptedModel(.text(["Two ", "engineers."]), beforeFragment: {
-            while held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
-        })))
+        session.question = "How many engineers this spring?"
+        session.ask(try self.engine(
+            ScriptedModel(.text(["Two ", "engineers."]), beforeFragment: { await second.wait() })))
+        first.open()
         try await Task.sleep(for: .milliseconds(300))
         #expect(session.isAnswering, "the stopped task ended the new one")
         #expect(session.answer == nil, "the stopped answer came back")
-        held.withLock { $0 = false }
+        second.open()
         try await eventually { !session.isAnswering }
 
         #expect(session.answer?.text == "Two engineers.")
@@ -101,15 +125,15 @@ struct AskSessionTests {
 
     @Test("Closing Ask mid-answer leaves nothing behind")
     func resetAlone() async throws {
-        let model = ScriptedModel(.text(["One ", "two ", "three"]), beforeFragment: {
-            try? await Task.sleep(for: .milliseconds(30))
-        })
+        let gate = Gate(after: 5)
+        let model = ScriptedModel(.text(tenWords), beforeFragment: { await gate.wait() })
         let spoken = Spoken()
         let session = AskSession { spoken.lines.append($0) }
         session.question = "What is the hiring plan?"
         session.ask(try engine(model))
         try await eventually { session.answer != nil }
         session.reset()
+        gate.open()
 
         try await Task.sleep(for: .milliseconds(300))
 

@@ -133,7 +133,8 @@ struct SpotlightIndexTests {
             asked = true
             return []
         }
-        try await eventually { asked }
+        // How long is up to iOS: 30 seconds in a simulator that had just started.
+        try await eventually(within: .seconds(180)) { asked }
     }
 
     @Test("Notes captured or deleted while Spotlight is being cleared end up right")
