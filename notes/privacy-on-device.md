@@ -16,6 +16,7 @@ Engineering note for [#20](https://github.com/anhvule/cairn/issues/20). This is 
 |------|--------|---------|
 | Semantic + keyword | `CairnEngine.search` → `SearchIndex` with `NLEmbedder` / `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone | Vectors in SwiftData; no query URL in app code |
 | Ask retrieval pack | `AskRetrieval.pack` calls the same `search` closure | Same as search |
+| Core Spotlight copy | `SpotlightIndex` gives iOS each note's name, text, summary, tags and date, so notes also show in the system's own search. Deleting a note removes its item | The system's on-device index; no request in app code |
 
 ## Ask
 
