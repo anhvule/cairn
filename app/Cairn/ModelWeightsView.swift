@@ -11,23 +11,25 @@ struct ModelWeightsView: View {
             }
         } header: {
             Text("MLX model weights")
+                .foregroundStyle(Color.readableSecondary)
         } footer: {
             Text(
                 "Downloading weights is an explicit choice. Cairn fetches only the open model archive, never your notes. Bytes arrive via Background Assets; they are not bundled in the app."
             )
+            .foregroundStyle(Color.readableSecondary)
         }
         if let freed = manager.lastFreedBytes {
             Section {
                 Text("Deleted weights freed \(formatBytes(freed)).")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             }
         }
         if let error = manager.lastError {
             Section {
                 Text(error)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.readableError)
             }
         }
     }
@@ -45,6 +47,7 @@ private struct ModelWeightsRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(offering.displayName)
                 .font(.headline)
+                .accessibilityIdentifier("weights-row")
             LabeledContent("Download size") {
                 Text(formatBytes(offering.downloadBytes))
             }
@@ -54,18 +57,18 @@ private struct ModelWeightsRow: View {
             if manager.installedIDs.contains(offering.id) {
                 Text("Downloaded")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
                 Button("Delete downloaded weights", role: .destructive) {
                     manager.delete(offering)
                 }
             } else if let block = manager.blockReason(for: offering) {
                 Text(block)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             } else if !offering.hasDownloadSource {
                 Text(ModelWeightsOffering.unpublishedArchiveMessage)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             } else if manager.activeDownloadID == offering.id {
                 ProgressView(value: manager.downloadProgress) {
                     Text("Downloading…")

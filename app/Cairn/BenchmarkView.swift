@@ -37,9 +37,10 @@ struct BenchmarkView: View {
                 }
             } footer: {
                 Text("Model: \(LanguageModelBackend.stored.displayName). Keep Cairn open while it runs. Memory is Cairn's own: Apple's model runs outside the app, so its memory isn't counted.")
+                    .foregroundStyle(Color.readableSecondary)
             }
             if let error {
-                Section { Text(error).foregroundStyle(.red) }
+                Section { Text(error).foregroundStyle(Color.readableError) }
             }
             if !samples.isEmpty {
                 BenchmarkResults(samples: samples, isRunning: run != nil)
@@ -103,7 +104,7 @@ private struct BenchmarkResults: View {
     let isRunning: Bool
 
     var body: some View {
-        Section("Speed over time") {
+        Section(readable: "Speed over time") {
             if samples.contains(where: { $0.tokensPerSecond != nil }) {
                 Chart(samples) { sample in
                     if let speed = sample.tokensPerSecond {
@@ -120,7 +121,7 @@ private struct BenchmarkResults: View {
                 .frame(height: 220)
             } else {
                 Text("No reply so far was long enough to time.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             }
             ForEach(BenchmarkTrend.trends(in: samples)) { trend in
                 LabeledContent(trend.prompt) {
@@ -139,13 +140,13 @@ private struct BenchmarkResults: View {
                 )
             }
         }
-        Section("Results") {
+        Section(readable: "Results") {
             ForEach(samples) { sample in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(sample.prompt), pass \(sample.pass)").font(.headline)
                     Text(Self.details(sample))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.readableSecondary)
                 }
             }
         }

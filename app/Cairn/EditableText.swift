@@ -3,6 +3,8 @@ import SwiftUI
 /// A text field that saves when the person leaves it, and only if they changed it,
 /// so a value that is merely on screen is never marked as theirs.
 struct EditableText: View {
+    /// What the field is, for VoiceOver; the prompt only says that it is empty.
+    let label: String
     let prompt: String
     let value: String
     let identifier: String
@@ -17,6 +19,7 @@ struct EditableText: View {
     var body: some View {
         TextField(prompt, text: $draft, axis: .vertical)
             .focused($isFocused)
+            .accessibilityLabel(label)
             .accessibilityIdentifier(identifier)
             .toolbar {
                 if isFocused {

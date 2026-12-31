@@ -1,31 +1,63 @@
-# Note content stays on device (code review)
+# Note content stays on the device
 
-Engineering note for [#20](https://github.com/anhvule/cairn/issues/20). This is a **static read of the Cairn repo**, not packet capture on a device. Confirm behaviour on a phone with your own network trace if you need runtime proof.
+Engineering note for [#20](https://github.com/anhvule/cairn/issues/20). It has a trace of the running app in the simulator and a read of the code. **It has not been traced on an iPhone.**
 
-## Capture
+## Trace of the running app (simulator)
 
-| Path | Where | Network |
-|------|--------|---------|
-| Text | `CairnEngine.capture(text:)` → SwiftData `NoteRecord` on disk or in memory | Local store only |
-| Audio | `CairnEngine.capture(audio:)` copies into app `Audio/` directory, `Transcription.onDevice` | Local files + on-device Speech stack |
-| Image | `CairnEngine.capture(image:)` copies into `Images/`, `OCR.onDevice` via Vision | Local files + on-device Vision |
+| | |
+|---|---|
+| Date | 2026-12-31, 13:43 (scripted model) and 13:44 (Apple's model) |
+| Ran on | iPhone 18 Pro **simulator**, iOS 27.3 (24C64), on a MacBook Pro (MacBookPro18,1, M1 Pro), macOS 26.7.1 |
+| Build | Debug, Xcode 27.3 (27C47) |
+| Notes | made up, in a memory-only store |
+| Command | `playground/network-watch/run.sh gt-cairn-20` and `playground/network-watch/run.sh gt-cairn-20 real` |
 
-## Search
+A UI test (`CaptureSearchAskTests`) opens Cairn with a photo note and two voice notes, types a text note, searches, and asks a question. A small library loaded into the Cairn process (`playground/network-watch/netlog.c`) logs every call to `connect`, `connectx`, `sendto` or `sendmsg` with an internet address, `getaddrinfo`, and `nw_connection_start`, which `URLSession` goes through.
 
-| Path | Where | Network |
-|------|--------|---------|
-| Semantic + keyword | `CairnEngine.search` → `SearchIndex` with `NLEmbedder` / `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone | Vectors in SwiftData; no query URL in app code |
-| Ask retrieval pack | `AskRetrieval.pack` calls the same `search` closure | Same as search |
+| Run | Network calls by Cairn | How Ask ended |
+|---|---|---|
+| Control: a program that fetches one web page, run before each walk | 4 each time | |
+| Scripted model | **0** | answered |
+| Apple's model | **0** | failed: "Couldn't answer that. Try again." |
 
-## Ask
+The control shows the method does see a request. An earlier control logged nothing once because its page came from the cache; it no longer uses one, and the script stops if it logs nothing.
 
-| Path | Where | Network |
-|------|--------|---------|
-| Answer stream | `CairnEngine.ask` → `AskRetrieval.pack` → `answerStream` → `LanguageModelSession` | Apple's on-device Foundation Models API |
-| Photo text in Ask | `NoteOCRTool` → engine's `recognize` (Vision on local image URL) | Local image file |
+What this does not show:
 
-The app target has **no** `URLSession` or HTTP client usage in production sources. Tests read fixture files with `Data(contentsOf:)` only.
+- **Other processes.** Apple's model, Spotlight, and asset downloads run in system processes, outside Cairn. In the simulator `apsd` (push), an `assistant` process and `nsurlsessiond` had connections open during the runs. What they sent was not inspected, and nothing here ties them to Cairn. That Apple's on-device model keeps prompts on the device is Apple's statement, not something measured here.
+- **A real answer.** This simulator hands model requests to the Mac's own model, which is older, and it refused them: `InferenceError::inferenceFailed::Encountered an unknown special token: com.apple.fm.language.safety_guardrail`. The request was made; no answer came back.
+- **Speech to text.** The simulator reports "This device can't transcribe", so voice notes were saved but not transcribed. The microphone was not used.
+- **Photo picker and document camera.** The photo note was made in code. The picker and the scanner are Apple's screens.
 
-## User-facing statement
+### Still to do on an iPhone
 
-In-app copy: `PrivacyView` / `PrivacyStatement` in the Cairn app (toolbar **Privacy** on the note list).
+Instruments can't record connections in the simulator ("Recording of 'Network Connections' is not supported in the Simulator"), but it can on a phone. With the phone unlocked, start the trace, then the walk:
+
+```bash
+xcrun xctrace record --template Network --device <udid> --all-processes \
+  --time-limit 180s --output build/cairn-network.trace &
+TEST_RUNNER_CAIRN_REAL_MODEL=1 xcodebuild test -project app/Cairn.xcodeproj -scheme Cairn \
+  -destination 'platform=iOS,id=<udid>' -derivedDataPath build/dd \
+  -only-testing:CairnUITests/CaptureSearchAskTests DEVELOPMENT_TEAM=<team> -allowProvisioningUpdates
+```
+
+Then open the trace and look for connections under Cairn. The walk uses the memory-only store, so it doesn't open the owner's notes. Its made-up notes do go into the phone's Spotlight index, as any note does.
+
+## Read of the code
+
+| Step | Where | What it uses |
+|---|---|---|
+| Text, audio and photo capture | `CairnEngine.capture` | SwiftData and files in the app's own folder |
+| Speech to text | `Transcription.onDevice` | `SpeechAnalyzer`; iOS may download the language's speech model first |
+| Text in photos | `OCR.onDevice` | Vision |
+| Search | `CairnEngine.search` | an index in SwiftData, `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone |
+| Ask, summaries, enrichment | `LanguageModelSession` | the on-device model; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
+| Spotlight | `SpotlightIndex` | the phone's own Spotlight index |
+
+The only code in the app that asks for a download is `BackgroundAssetsModelDownloader` ([0019](decisions/0019-model-weights-download.md)). It requests a model file by its address or pack name and passes nothing from a note.
+
+Notes are in Application Support and are not excluded from backup, so an iCloud or computer backup of the phone includes them.
+
+## In the app
+
+`PrivacyView`, from **Privacy** on the note list. It says that downloading a model fetches files and sends no notes, and it mentions Spotlight and backups.
