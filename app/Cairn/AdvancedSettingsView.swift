@@ -51,7 +51,7 @@ struct AdvancedSettingsView: View {
                 .modifier(ReadableChoices())
                 .accessibilityIdentifier("backend-picker")
                 .onChange(of: backend) {
-                    engine.setLanguageModelBackend(backend)
+                    use(backend)
                 }
                 if backend == .mlx, let notice = MLXLanguageModelLoader.shared.availability.notice {
                     AvailabilityNoticeView(notice: notice)
@@ -65,11 +65,19 @@ struct AdvancedSettingsView: View {
         .onAppear {
             weights.refreshInstalled()
             // Weights may have been copied here, or a failed load may work now.
-            if backend == .mlx { engine.setLanguageModelBackend(.mlx) }
+            if backend == .mlx { use(.mlx) }
         }
         .onChange(of: weights.installedIDs) {
-            if backend == .mlx { engine.setLanguageModelBackend(.mlx) }
+            if backend == .mlx { use(.mlx) }
         }
+    }
+
+    private func use(_ backend: LanguageModelBackend) {
+        #if DEBUG
+        // Keep the model and availability this launch was told to pretend.
+        if DebugFixtures.scriptedModel != nil || DebugAvailability.isPretending { return }
+        #endif
+        engine.setLanguageModelBackend(backend)
     }
 }
 

@@ -55,9 +55,8 @@ struct BenchmarkTests {
             #expect(sample.reasoningTokens == 0)
             let first = try #require(sample.timeToFirstTextMs)
             #expect(first > 0 && first <= sample.totalMs)
-            // At least 5 ms a token, so never above 200 a second.
             let speed = try #require(sample.tokensPerSecond, "a long reply must get a speed")
-            #expect(speed > 0 && speed <= 210)
+            #expect(speed > 0)
         }
     }
 

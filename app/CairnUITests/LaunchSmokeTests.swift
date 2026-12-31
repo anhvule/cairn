@@ -28,3 +28,15 @@ final class EmbedderSettingTests: XCTestCase {
         XCTAssertTrue(problem.label.contains("sentence.aimodel is missing"), problem.label)
     }
 }
+
+final class ScriptedBenchmarkTests: XCTestCase {
+    /// MLX never runs on a simulator, so this fails if the screen asks the real
+    /// model. Other tests would then pass or fail with the state of Apple's model.
+    @MainActor
+    func testScriptedModelDoesNotNeedARealOne() {
+        let app = CairnScreen.benchmark.open(["-cairn.language-model-backend", "mlx"])
+        let suite = app.buttons["Run suite (3 passes)"]
+        XCTAssertTrue(suite.waitForExistence(timeout: 10))
+        XCTAssertTrue(suite.isEnabled)
+    }
+}

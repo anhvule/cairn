@@ -699,6 +699,8 @@ public final class CairnEngine {
         }
         let date = now()
         let today = DateRange(calendar: calendar, now: date).written(date)
+        // Taken together: a switch while this waits must not mix two models.
+        let model = model
         let budget = contextBudget
         let allTags = tags
         let noteSnapshot = notes

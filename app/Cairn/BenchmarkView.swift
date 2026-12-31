@@ -1,6 +1,7 @@
 import CairnCore
 import Charts
 import CoreTransferable
+import FoundationModels
 import SwiftUI
 
 struct BenchmarkView: View {
@@ -10,7 +11,7 @@ struct BenchmarkView: View {
     @State private var samples: [BenchmarkSample] = []
     @State private var run: Task<Void, Never>?
     @State private var error: String?
-    @State private var availability = ModelAvailability.current(for: .stored)
+    @State private var availability = Self.currentAvailability()
 
     private static let suite = BenchmarkRunner.Mode.passes(3)
     private static let sustained = BenchmarkRunner.Mode.sustained(.seconds(5 * 60))
@@ -49,11 +50,24 @@ struct BenchmarkView: View {
         .navigationTitle("Benchmark")
         .onDisappear { run?.cancel() }
         .task {
-            availability = .current(for: .stored)
+            availability = Self.currentAvailability()
             if let autostart, run == nil {
                 run = Task { await autostart.perform(using: measure) }
             }
         }
+    }
+
+    /// Fixed replies in a UI test, so the screen doesn't depend on the simulator's model.
+    private static var scriptedModel: (any LanguageModel)? {
+        #if DEBUG
+        DebugFixtures.scriptedModel
+        #else
+        nil
+        #endif
+    }
+
+    private static func currentAvailability() -> ModelAvailability {
+        scriptedModel == nil ? .current(for: .stored) : .available
     }
 
     private func start(_ mode: BenchmarkRunner.Mode) {
@@ -73,10 +87,10 @@ struct BenchmarkView: View {
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         let backend = LanguageModelBackend.stored
         let runner = BenchmarkRunner(
-            backend: backend.rawValue,
-            model: LanguageModelBackend.makeModel(backend),
+            backend: Self.scriptedModel == nil ? backend.rawValue : "scripted",
+            model: Self.scriptedModel ?? LanguageModelBackend.makeModel(backend),
             availability: {
-                availability = .current(for: backend)
+                availability = Self.currentAvailability()
                 return availability
             })
         do {

@@ -34,5 +34,5 @@ The exact errors are in the first README.
 - **An answer in Ask appears all at once on MLX.** Ask offers the model a photo-reading tool, and with tools the adapter sends the text only when it is complete.
 - **The adapter doesn't limit the reply to the context budget.** It stops a reply at 4,096 tokens.
 - iOS stops GPU work from an app in the background. What happens to an enrichment then has not been tested.
-- **Tags need work before MLX is a good choice for Enrichment.** In the eval it put an unrelated existing tag on most notes. The prompt was written for Apple's model. That is one run on a Mac's CPU, with nothing from Apple's model to compare it to; a phone run of both could change this.
+- **Tags need work before MLX is a good choice for Enrichment.** In the eval it put an unrelated existing tag on most notes. The prompt was written for Apple's model. That is one run on a Mac's CPU with a `float32` copy of the weights, with nothing from Apple's model to compare it to; a phone run of both could change this.
 - `DynamicProfile` (stretch) was not tried.

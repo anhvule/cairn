@@ -11,8 +11,8 @@ import os
 /// ([#16](https://github.com/anhvule/cairn/issues/16), decision 0016).
 ///
 /// The model type is `MLXLanguageModel` from `mlx-swift-lm`, which conforms to
-/// Apple's `LanguageModel`. Nothing here has network code: weights and
-/// tokenizer are read from the folder.
+/// Apple's `LanguageModel`. Weights and tokenizer are read from the folder.
+/// The tokenizer's package has code for downloading, which Cairn never calls.
 enum MLXModel {
     /// How much of the model's window Cairn uses. Qwen3 1.7B can read 40,960
     /// tokens, but each one costs about 112 KB of memory while it is in use

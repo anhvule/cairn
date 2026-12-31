@@ -8,6 +8,11 @@ import Foundation
 ///     -cairn-availability-ready-after <seconds>   # then report the real availability
 ///     -cairn-context-size <tokens>   # shrink the window, to see long notes split or fail
 enum DebugAvailability {
+    static var isPretending: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.string(forKey: "cairn-availability") != nil || defaults.integer(forKey: "cairn-context-size") > 0
+    }
+
     @MainActor
     static func contextBudget(for backend: LanguageModelBackend) -> ContextBudget {
         var budget = LanguageModelBackend.contextBudget(for: backend)
