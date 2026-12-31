@@ -35,6 +35,18 @@ public enum LanguageModelBackend: String, CaseIterable, Sendable {
     }
 }
 
+extension ModelAvailability {
+    /// Whether the model behind `backend` can run right now.
+    @MainActor
+    public static func current(for backend: LanguageModelBackend) -> ModelAvailability {
+        switch backend {
+        case .system: .system
+        case .mlx:
+            MLXLanguageModelLoader.shared.model is UnavailableMLXLanguageModel ? .unavailable : .available
+        }
+    }
+}
+
 /// Loads an `MLXLanguageModel` from `Documents/models/<name>` when present ([#16](https://github.com/anhvule/cairn/issues/16), [#19](https://github.com/anhvule/cairn/issues/19)).
 @MainActor
 public final class MLXLanguageModelLoader {

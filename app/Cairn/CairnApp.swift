@@ -11,9 +11,9 @@ struct CairnApp: App {
             case .ready(let engine):
                 NoteListView(engine: engine)
                     .dynamicTypeSize(.xSmall ... .accessibility5)
-            case .benchmark(let engine, let benchmark):
+            case .benchmark(let benchmark):
                 NavigationStack {
-                    BenchmarkView(engine: engine, autostart: benchmark)
+                    BenchmarkView(autostart: benchmark)
                 }
             case .failed(let message):
                 ContentUnavailableView(
@@ -29,7 +29,7 @@ struct CairnApp: App {
 
 private enum Launch {
     case ready(CairnEngine)
-    case benchmark(CairnEngine, BenchmarkLaunch)
+    case benchmark(BenchmarkLaunch)
     case failed(String)
 
     @MainActor
@@ -37,7 +37,7 @@ private enum Launch {
         do {
             if let benchmark = BenchmarkLaunch() {
                 MLXLanguageModelLoader.shared.refresh()
-                self = .benchmark(try CairnEngine(storage: .inMemory), benchmark)
+                self = .benchmark(benchmark)
             } else {
                 self = .ready(try Self.openEngine())
             }

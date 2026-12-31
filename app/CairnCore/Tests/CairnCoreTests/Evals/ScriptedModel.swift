@@ -37,6 +37,10 @@ struct ScriptedModel: LanguageModel {
     /// request and the plain part summaries of a long note.
     let enrichment: (@Sendable (Request) async throws -> String)?
 
+    /// Sent after a `.text` reply, as a real model reports its token counts.
+    /// `nil` leaves the framework with only the fragments it saw.
+    var usage: (inputTokens: Int, reasoningTokens: Int)?
+
     struct Request: Sendable {
         let prompt: String
         /// True when the reply must be the Enrichment as JSON.
@@ -84,6 +88,13 @@ struct ScriptedModel: LanguageModel {
                     await model.beforeFragment()
                     try Task.checkCancellation()
                     await channel.send(.response(action: .appendText(fragment, tokenCount: 1)))
+                }
+                if let usage = model.usage {
+                    await channel.send(.response(action: .updateUsage(
+                        input: .init(totalTokenCount: usage.inputTokens, cachedTokenCount: 0),
+                        output: .init(
+                            totalTokenCount: fragments.count + usage.reasoningTokens,
+                            reasoningTokenCount: usage.reasoningTokens))))
                 }
             case .failure(let error):
                 throw error

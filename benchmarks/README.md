@@ -1,6 +1,6 @@
 # Benchmark results
 
-What each column means, and why, is in [decision 0014](../notes/decisions/0014-benchmark-measurements.md). An empty field was not measured.
+What each column means, and why, is in [decision 0014](../notes/decisions/0014-benchmark-measurements.md). An empty field was not measured. Files saved before `reasoning_tokens` was added don't have that column.
 
 **No iPhone run has been made.** The files below come from the iOS simulator, so speed is the Mac's, and heat and battery are absent. Do not read them as iPhone results. [spike-15](spike-15/README.md) holds the only iPhone numbers so far, for an MLX model in a separate app.
 

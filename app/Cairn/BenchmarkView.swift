@@ -4,20 +4,20 @@ import CoreTransferable
 import SwiftUI
 
 struct BenchmarkView: View {
-    let engine: CairnEngine
     /// Starts by itself, for a run launched from the command line.
     var autostart: BenchmarkLaunch?
 
     @State private var samples: [BenchmarkSample] = []
     @State private var run: Task<Void, Never>?
     @State private var error: String?
+    @State private var availability = ModelAvailability.current(for: .stored)
 
     private static let suite = BenchmarkRunner.Mode.passes(3)
     private static let sustained = BenchmarkRunner.Mode.sustained(.seconds(5 * 60))
 
     var body: some View {
         List {
-            if let notice = engine.availability.notice {
+            if let notice = availability.notice {
                 Section {
                     AvailabilityNoticeView(notice: notice)
                 }
@@ -25,9 +25,9 @@ struct BenchmarkView: View {
             Section {
                 if run == nil {
                     Button("Run suite (3 passes)") { start(Self.suite) }
-                        .disabled(engine.availability != .available)
+                        .disabled(availability != .available)
                     Button("Sustained run (5 min)") { start(Self.sustained) }
-                        .disabled(engine.availability != .available)
+                        .disabled(availability != .available)
                 } else {
                     HStack {
                         ProgressView()
@@ -48,7 +48,7 @@ struct BenchmarkView: View {
         .navigationTitle("Benchmark")
         .onDisappear { run?.cancel() }
         .task {
-            engine.refreshAvailability()
+            availability = .current(for: .stored)
             if let autostart, run == nil {
                 run = Task { await autostart.perform(using: measure) }
             }
@@ -57,13 +57,14 @@ struct BenchmarkView: View {
 
     private func start(_ mode: BenchmarkRunner.Mode) {
         run = Task {
-            _ = try? await measure(mode)
+            _ = await measure(mode)
             run = nil
         }
     }
 
-    /// Runs and shows the results as they come in.
-    private func measure(_ mode: BenchmarkRunner.Mode) async throws -> [BenchmarkSample] {
+    /// Runs and shows the results as they come in. A run that fails returns what
+    /// it measured first.
+    private func measure(_ mode: BenchmarkRunner.Mode) async -> BenchmarkOutcome {
         samples = []
         error = nil
         // A locked screen would suspend the app in the middle of a run.
@@ -74,20 +75,24 @@ struct BenchmarkView: View {
             backend: backend.rawValue,
             model: LanguageModelBackend.makeModel(backend),
             availability: {
-                engine.refreshAvailability()
-                return engine.availability
+                availability = .current(for: backend)
+                return availability
             })
         do {
             for try await sample in runner.run(mode) { samples.append(sample) }
+            return BenchmarkOutcome(samples: samples)
         } catch {
             self.error = "The run stopped. " + Self.explanation(error)
-            throw error
+            return BenchmarkOutcome(samples: samples, failure: error)
         }
-        return samples
     }
 
     private static func explanation(_ error: any Error) -> String {
-        switch error as? SummaryError {
+        let failure = error as? BenchmarkFailure
+        if case BenchmarkFailure.Problem.missingUsage? = failure?.underlying {
+            return "The model didn't report its token counts."
+        }
+        return switch failure?.reason {
         case .unavailable(let reason): reason.notice?.title ?? "The model isn't available."
         case .busy: "The model is busy."
         case .refused: "The model declined a prompt."
@@ -96,6 +101,12 @@ struct BenchmarkView: View {
         case .failed, nil: "The model gave no answer."
         }
     }
+}
+
+/// What a run measured, and why it stopped if it didn't finish.
+struct BenchmarkOutcome {
+    var samples: [BenchmarkSample]
+    var failure: (any Error)?
 }
 
 private struct BenchmarkResults: View {
@@ -174,6 +185,7 @@ private struct BenchmarkResults: View {
         let speed = sample.tokensPerSecond.map { String(format: "%.1f tok/s", $0) }
         return [
             first, speed, "\(sample.outputTokens) tokens",
+            sample.reasoningTokens > 0 ? "\(sample.reasoningTokens) of them thinking" : nil,
             "\(Int(sample.peakAppMemoryMB)) MB peak in Cairn", sample.thermalEnd,
         ].compactMap(\.self).joined(separator: " · ")
     }
@@ -193,7 +205,8 @@ private struct BenchmarkCSV: Transferable {
 ///
 ///     -cairn-benchmark suite | sustained
 ///
-/// Prints the CSV, then quits. The person's notes are never opened.
+/// Prints the CSV, then quits. A run that fails prints the samples it finished
+/// and the error, and exits non-zero. The person's notes are never opened.
 struct BenchmarkLaunch {
     let mode: BenchmarkRunner.Mode
 
@@ -207,15 +220,15 @@ struct BenchmarkLaunch {
 
     @MainActor
     func perform(
-        using measure: (BenchmarkRunner.Mode) async throws -> [BenchmarkSample]
+        using measure: (BenchmarkRunner.Mode) async -> BenchmarkOutcome
     ) async {
-        do {
-            print(BenchmarkSuite.csv(try await measure(mode)), terminator: "")
-            fflush(stdout)
-            exit(EXIT_SUCCESS)
-        } catch {
-            FileHandle.standardError.write(Data("benchmark failed: \(error)\n".utf8))
+        let outcome = await measure(mode)
+        print(BenchmarkSuite.csv(outcome.samples), terminator: "")
+        fflush(stdout)
+        if let failure = outcome.failure {
+            FileHandle.standardError.write(Data("benchmark failed: \(failure)\n".utf8))
             exit(EXIT_FAILURE)
         }
+        exit(EXIT_SUCCESS)
     }
 }
