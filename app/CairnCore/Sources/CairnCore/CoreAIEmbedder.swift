@@ -58,6 +58,8 @@ public actor CoreAIEmbedder: Embedder {
         let length: Int
     }
 
+    /// Kept when it fails too: loading is slow, and would be tried again for
+    /// every note. Choosing the embedder again or a relaunch makes a new one.
     private var loading: Task<Loaded, any Error>?
 
     private func loaded() async throws -> Loaded {
@@ -72,12 +74,7 @@ public actor CoreAIEmbedder: Embedder {
             return Loaded(tokenizer: tokenizer, function: function, length: length)
         }
         loading = task
-        do {
-            return try await task.value
-        } catch {
-            loading = nil
-            throw error
-        }
+        return try await task.value
     }
 
     public func embed(_ texts: [String]) async throws -> [[Float]] {

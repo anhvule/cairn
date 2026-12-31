@@ -41,7 +41,7 @@ TEST_RUNNER_CAIRN_REAL_MODEL=1 xcodebuild test -project app/Cairn.xcodeproj -sch
   -only-testing:CairnUITests/CaptureSearchAskTests DEVELOPMENT_TEAM=<team> -allowProvisioningUpdates
 ```
 
-Then open the trace and look for connections under Cairn. The walk uses the memory-only store, so it doesn't open the owner's notes. Its made-up notes do go into the phone's Spotlight index, as any note does.
+Then open the trace and look for connections under Cairn. The walk uses the memory-only store, so it doesn't open the owner's notes or write to the phone's Spotlight index.
 
 ## Read of the code
 
@@ -52,7 +52,7 @@ Then open the trace and look for connections under Cairn. The walk uses the memo
 | Text in photos | `OCR.onDevice` | Vision |
 | Search | `CairnEngine.search` | an index in SwiftData, `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone |
 | Ask, summaries, enrichment | `LanguageModelSession` | the on-device model; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
-| Spotlight | `SpotlightIndex` | the phone's own Spotlight index |
+| Spotlight | `SpotlightIndex` | the phone's own Spotlight index, which gets each note's name, text, summary, tags and date. Deleting a note removes its item |
 
 The only code in the app that asks for a download is `BackgroundAssetsModelDownloader` ([0019](decisions/0019-model-weights-download.md)). It requests a model file by its address or pack name and passes nothing from a note.
 
