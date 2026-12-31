@@ -36,7 +36,6 @@ private enum Launch {
     init() {
         do {
             if let benchmark = BenchmarkLaunch() {
-                MLXLanguageModelLoader.shared.refresh()
                 self = .benchmark(benchmark)
             } else {
                 self = .ready(try Self.openEngine())
@@ -51,14 +50,12 @@ private enum Launch {
         #if DEBUG
         // Hosting a test run must never open, or migrate, the person's notes.
         let isTestHost = NSClassFromString("XCTestCase") != nil
-        MLXLanguageModelLoader.shared.refresh()
         let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
-        let model = LanguageModelBackend.makeModel(backend)
         let engine = try CairnEngine(
             storage: isTestHost ? .inMemory : .onDisk,
-            model: model,
-            availability: DebugAvailability.provider() ?? { .system },
-            contextBudget: DebugAvailability.contextBudget()
+            model: LanguageModelBackend.makeModel(backend),
+            availability: DebugAvailability.provider(for: backend) ?? { .current(for: backend) },
+            contextBudget: DebugAvailability.contextBudget(for: backend)
         )
         // To get a voice note onto a simulator without the file picker:
         //     -cairn-import-audio <path>
@@ -67,9 +64,11 @@ private enum Launch {
         }
         return engine
         #else
-        MLXLanguageModelLoader.shared.refresh()
-        let model = LanguageModelBackend.makeModel(LanguageModelBackend.stored)
-        return try CairnEngine(model: model)
+        let backend = LanguageModelBackend.stored
+        return try CairnEngine(
+            model: LanguageModelBackend.makeModel(backend),
+            availability: { .current(for: backend) },
+            contextBudget: LanguageModelBackend.contextBudget(for: backend))
         #endif
     }
 }

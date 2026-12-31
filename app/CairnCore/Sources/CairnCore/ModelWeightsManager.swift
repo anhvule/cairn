@@ -78,8 +78,8 @@ public final class ModelWeightsManager {
         do {
             let freed = try ModelWeightsStore.deleteInstalled(offering.id)
             lastFreedBytes = freed
-            if UserDefaults.standard.string(forKey: "cairn.mlx-model-folder") == offering.id {
-                UserDefaults.standard.removeObject(forKey: "cairn.mlx-model-folder")
+            if UserDefaults.standard.string(forKey: ModelWeightsStore.selectionKey) == offering.id {
+                UserDefaults.standard.removeObject(forKey: ModelWeightsStore.selectionKey)
                 MLXLanguageModelLoader.shared.refresh()
             }
             refreshInstalled()

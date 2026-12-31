@@ -4,6 +4,15 @@ import Foundation
 public enum ModelWeightsStore: Sendable {
     public static let root = URL.documentsDirectory.appending(path: "models", directoryHint: .isDirectory)
 
+    /// Where the chosen folder's name is kept.
+    static let selectionKey = "cairn.mlx-model-folder"
+
+    /// True for a folder with a model's configuration and at least one weight file.
+    static func holdsModel(_ folder: URL) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return files.contains("config.json") && files.contains { $0.hasSuffix(".safetensors") }
+    }
+
     public static func folder(for offeringID: String) -> URL {
         root.appending(path: offeringID, directoryHint: .isDirectory)
     }
@@ -52,7 +61,7 @@ public enum ModelWeightsStore: Sendable {
 
     @MainActor
     public static func selectForMLXBackend(_ offeringID: String) {
-        UserDefaults.standard.set(offeringID, forKey: "cairn.mlx-model-folder")
+        UserDefaults.standard.set(offeringID, forKey: selectionKey)
         MLXLanguageModelLoader.shared.refresh()
     }
 }

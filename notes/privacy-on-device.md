@@ -21,10 +21,10 @@ Engineering note for [#20](https://github.com/anhvule/cairn/issues/20). This is 
 
 | Path | Where | Network |
 |------|--------|---------|
-| Answer stream | `CairnEngine.ask` → `AskRetrieval.pack` → `answerStream` → `LanguageModelSession` | Apple's on-device Foundation Models API |
+| Answer stream | `CairnEngine.ask` → `AskRetrieval.pack` → `answerStream` → `LanguageModelSession` | Apple's on-device model, or the MLX model running inside the app; both on the device |
 | Photo text in Ask | `NoteOCRTool` → engine's `recognize` (Vision on local image URL) | Local image file |
 
-The app target has **no** `URLSession` or HTTP client usage in production sources. Tests read fixture files with `Data(contentsOf:)` only.
+The app target has **no** `URLSession` or HTTP client usage in production sources. Since [#16](https://github.com/anhvule/cairn/issues/16) it links swift-transformers for the MLX model's tokenizer, and that package brings HTTP code for downloading models. Cairn only calls its loader for a local folder (`AutoTokenizer.from(modelFolder:)`). Tests read fixture files with `Data(contentsOf:)` only.
 
 ## User-facing statement
 

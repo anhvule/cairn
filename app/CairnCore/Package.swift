@@ -7,9 +7,22 @@ let package = Package(
     products: [
         .library(name: "CairnCore", targets: ["CairnCore"]),
     ],
+    dependencies: [
+        // Exact versions: the adapter to Apple's `LanguageModel` is new and still changing.
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0"),
+        .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.1"),
+        .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
+    ],
     targets: [
         .target(
             name: "CairnCore",
+            dependencies: [
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXFoundationModels", package: "mlx-swift-lm"),
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "Tokenizers", package: "swift-transformers"),
+            ],
             resources: [
                 .process("Resources"),
             ],

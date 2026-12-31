@@ -44,8 +44,10 @@ struct AdvancedSettingsView: View {
                     }
                 }
                 .onChange(of: backend) {
-                    LanguageModelBackend.stored = backend
-                    MLXLanguageModelLoader.shared.refresh()
+                    engine.setLanguageModelBackend(backend)
+                }
+                if backend == .mlx, let notice = MLXLanguageModelLoader.shared.availability.notice {
+                    AvailabilityNoticeView(notice: notice)
                 }
             }
             if backend == .mlx {
@@ -55,7 +57,11 @@ struct AdvancedSettingsView: View {
         .navigationTitle("Advanced")
         .onAppear {
             weights.refreshInstalled()
-            MLXLanguageModelLoader.shared.refresh()
+            // Weights may have been copied here, or a failed load may work now.
+            if backend == .mlx { engine.setLanguageModelBackend(.mlx) }
+        }
+        .onChange(of: weights.installedIDs) {
+            if backend == .mlx { engine.setLanguageModelBackend(.mlx) }
         }
     }
 }
