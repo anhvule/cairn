@@ -77,7 +77,8 @@ public final class CairnEngine {
     ///   - retryDelay: how long to wait before retrying notes a busy model left pending.
     ///   - transcribe: turns a voice note's audio into text. The app uses the
     ///     on-device transcriber.
-    ///   - embedder: builds the semantic search embedder, if any. Tests inject a fake.
+    ///   - embedder: builds the chosen semantic search embedder, or nil when it
+    ///     can't be used. Called again when the choice changes. Tests inject a fake.
     ///   - recognize: reads text from a photo note's image. The app uses Vision.
     public init(
         storage: Storage = .onDisk,
@@ -126,8 +127,7 @@ public final class CairnEngine {
         )
         context = ModelContext(container)
         context.autosaveEnabled = false
-        let embedder = embedder() ?? FakeEmbedder()
-        searchIndex = try SearchIndex(context: context, embedder: embedder)
+        searchIndex = try SearchIndex(context: context, embedder: embedder())
         self.now = now
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
@@ -438,14 +438,12 @@ public final class CairnEngine {
     /// Switches the semantic embedder and rebuilds the index ([#17](https://github.com/anhvule/cairn/issues/17)).
     public func setEmbedderChoice(_ choice: EmbedderChoice) {
         EmbedderChoice.stored = choice
-        let embedder = EmbedderChoice.makeEmbedder() ?? FakeEmbedder(id: choice.rawValue, version: "missing")
-        searchIndex.replaceEmbedder(embedder, notes: notes)
+        searchIndex.replaceEmbedder(embedderFactory(), notes: notes)
     }
 
     /// Ranks notes that match `query`, with the best passage in each.
     public func search(_ query: String, limit: Int = 20) async throws -> [SearchResult] {
-        let semantic = embedderFactory() != nil
-        return try await searchIndex.search(query, notes: notes, limit: limit, semanticAllowed: semantic)
+        try await searchIndex.search(query, notes: notes, limit: limit)
     }
 
     /// Reads the model's availability again.

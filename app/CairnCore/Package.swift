@@ -24,6 +24,7 @@ let package = Package(
             resources: [
                 .process("Device/voice-note.m4a"),
                 .process("Device/fixture-document.png"),
+                .process("Evals/sentence-embedder-reference.json"),
             ]
         ),
     ]

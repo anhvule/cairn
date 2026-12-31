@@ -1,0 +1,72 @@
+# 2026-12-31. Vectors and embedding speed: Mac MacBookPro18,1, Apple M1 Pro, macOS 26.7.1.
+# Load average at the start: 341.15 482.42 497.04
+EVAL speed,natural-language,load-and-embed-one,runs,5,median_ms,133.03,max_ms,369.81
+EVAL speed,natural-language,embed-question,runs,120,median_ms,28.40,max_ms,196.13
+EVAL speed,natural-language,embed-80-words,runs,57,median_ms,40.36,max_ms,258.12
+EVAL speed,core-ai,load-and-embed-one,runs,5,median_ms,271.92,max_ms,360.33
+EVAL speed,core-ai,embed-question,runs,120,median_ms,274.95,max_ms,374.77
+EVAL speed,core-ai,embed-80-words,runs,57,median_ms,290.09,max_ms,602.27
+# Ranking and search speed: iPhone simulator 452D2F64-D8F0-4C61-85E7-637914634813 on that Mac, Debug build with -O.
+EVAL rank,natural-language,ask,1,What groceries did I note?
+EVAL rank,natural-language,ask,7,What did I write about hiring?
+EVAL rank,natural-language,ask,1,Any budget worries?
+EVAL rank,natural-language,ask,1,Sprint goals
+EVAL retrieval,natural-language,ask,notes,29,questions,4,hit@20,1.000,hit@3,0.750,hit@1,0.750,MRR,0.786
+EVAL rank,natural-language,extra,1,Where are we wasting money on servers?
+EVAL rank,natural-language,extra,5,What do I need to buy at the supermarket?
+EVAL rank,natural-language,extra,4,When is my teeth cleaning?
+EVAL rank,natural-language,extra,1,What is wrong with my bicycle?
+EVAL rank,natural-language,extra,1,How did the mobile developer candidate do?
+EVAL rank,natural-language,extra,7,Where might the team retreat be?
+EVAL rank,natural-language,extra,1,How do I make the noodle soup stock?
+EVAL rank,natural-language,extra,1,What did I read about building routines?
+EVAL rank,natural-language,extra,1,Which travel document do I have to renew?
+EVAL rank,natural-language,extra,10,What is stopping us from shipping?
+EVAL rank,natural-language,extra,5,How was my workout?
+EVAL rank,natural-language,extra,1,How much more will my apartment cost?
+EVAL rank,natural-language,extra,1,What should change on the onboarding screens?
+EVAL rank,natural-language,extra,6,What could I get my father for his birthday?
+EVAL rank,natural-language,extra,2,Why is my plant sick?
+EVAL rank,natural-language,extra,2,What does the person I manage want from their career?
+EVAL rank,natural-language,extra,1,What was my idea for translating food menus?
+EVAL rank,natural-language,extra,1,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,natural-language,extra,2,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,natural-language,extra,5,Which department spent more than planned?
+EVAL retrieval,natural-language,extra,notes,29,questions,20,hit@20,1.000,hit@3,0.650,hit@1,0.500,MRR,0.638
+EVAL retrieval,natural-language,ask-own-notes,notes,1-2,questions,4,hit@20,1.000,hit@3,1.000,hit@1,1.000,MRR,1.000
+EVAL rank,core-ai,ask,2,What groceries did I note?
+EVAL rank,core-ai,ask,1,What did I write about hiring?
+EVAL rank,core-ai,ask,1,Any budget worries?
+EVAL rank,core-ai,ask,1,Sprint goals
+EVAL retrieval,core-ai,ask,notes,29,questions,4,hit@20,1.000,hit@3,1.000,hit@1,0.750,MRR,0.875
+EVAL rank,core-ai,extra,1,Where are we wasting money on servers?
+EVAL rank,core-ai,extra,1,What do I need to buy at the supermarket?
+EVAL rank,core-ai,extra,1,When is my teeth cleaning?
+EVAL rank,core-ai,extra,1,What is wrong with my bicycle?
+EVAL rank,core-ai,extra,3,How did the mobile developer candidate do?
+EVAL rank,core-ai,extra,3,Where might the team retreat be?
+EVAL rank,core-ai,extra,3,How do I make the noodle soup stock?
+EVAL rank,core-ai,extra,1,What did I read about building routines?
+EVAL rank,core-ai,extra,1,Which travel document do I have to renew?
+EVAL rank,core-ai,extra,1,What is stopping us from shipping?
+EVAL rank,core-ai,extra,1,How was my workout?
+EVAL rank,core-ai,extra,1,How much more will my apartment cost?
+EVAL rank,core-ai,extra,6,What should change on the onboarding screens?
+EVAL rank,core-ai,extra,1,What could I get my father for his birthday?
+EVAL rank,core-ai,extra,1,Why is my plant sick?
+EVAL rank,core-ai,extra,7,What does the person I manage want from their career?
+EVAL rank,core-ai,extra,1,What was my idea for translating food menus?
+EVAL rank,core-ai,extra,1,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,core-ai,extra,2,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,core-ai,extra,1,Which department spent more than planned?
+EVAL retrieval,core-ai,extra,notes,29,questions,20,hit@20,1.000,hit@3,0.900,hit@1,0.700,MRR,0.790
+EVAL retrieval,core-ai,ask-own-notes,notes,1-2,questions,4,hit@20,1.000,hit@3,1.000,hit@1,1.000,MRR,1.000
+EVAL speed,natural-language,search-without-embedding-1000-notes,runs,72,median_ms,14.31,max_ms,15.52
+EVAL speed,core-ai,search-without-embedding-1000-notes,runs,72,median_ms,8.70,max_ms,12.66
+# Second pass of embedding speed only. Load average at the start: 318.08 395.20 456.21
+EVAL speed,natural-language,load-and-embed-one,runs,5,median_ms,104.03,max_ms,306.46
+EVAL speed,natural-language,embed-question,runs,120,median_ms,18.65,max_ms,111.31
+EVAL speed,natural-language,embed-80-words,runs,57,median_ms,30.88,max_ms,50.15
+EVAL speed,core-ai,load-and-embed-one,runs,5,median_ms,282.85,max_ms,380.38
+EVAL speed,core-ai,embed-question,runs,120,median_ms,299.92,max_ms,1144.98
+EVAL speed,core-ai,embed-80-words,runs,57,median_ms,415.25,max_ms,769.78
