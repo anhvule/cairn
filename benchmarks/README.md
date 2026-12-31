@@ -8,7 +8,7 @@ What each column means, and why, is in [decision 0014](../notes/decisions/0014-b
 
 iPhone 18 Pro simulator, iOS 27.3 (24C64), on a MacBookPro18,1 (Apple M1 Pro, 32 GB, macOS 26.7.1), Xcode 27.3, Release build, system model.
 
-The Mac was busy with other builds and simulators the whole time, and speed followed that load. Treat these runs as proof that the measuring works, not as a speed for this Mac.
+The Mac was busy with other builds and simulators the whole time, which slows the model. Treat these runs as proof that the measuring works, not as a speed for this Mac.
 
 ### Suite, 3 passes
 
@@ -32,7 +32,7 @@ The Mac was busy with other builds and simulators the whole time, and speed foll
 | question | 4 | 7654 ms (7495–7734) | 17 | not measured | 34 MB |
 | long-answer | 4 | 17031 ms (11324–20379) | 262 | 6.1 (3.7–8.3) | 34 MB |
 
-`long-answer` ran at 6.4, 8.3, 3.7 and 5.7 tokens/s, in that order. That is the Mac's load moving, not heat. An earlier sustained run at 12:59 is not saved: with the load near 1,000 it got through four prompts, only one of them long enough to time.
+`long-answer` ran at 6.4, 8.3, 3.7 and 5.7 tokens/s, in that order. The Mac's load changed during the run and its heat was not measured, so this says nothing about slowdown from heat. An earlier sustained run at 12:59 is not saved: with the load near 1,000 it got through four prompts, only one of them long enough to time.
 
 ### Signposts beside the Foundation Models instrument
 
