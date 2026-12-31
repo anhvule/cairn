@@ -1,0 +1,11 @@
+# Ask eval, MLX qwen3-1.7b-4bit (float32 copy), iPhone 18 Pro SIMULATOR on MacBookPro18,1, Mac CPU, patched MLX
+# iOS 27.3 (24C64), macOS 26.7.1, Release, 2026-12-31 16:10-16:58, load average 3 at the start and 297 at the end
+EVAL backend mlx qwen3-1.7b-4bit-float32, context 4096, 5 ask cases
+EVAL mean CitedExpected 0.600
+EVAL mean Answered 1.000
+EVAL mean NoCitationWhenMissing 0.800
+EVAL case groceries: full marks | The groceries noted are oat milk and bananas.
+EVAL case hiring: full marks | I wrote that we are hiring two engineers [note-id: 57CE332B-8927-4D20-97EE-1237C1137194].
+EVAL case missing: CitedExpected 0.00, NoCitationWhenMissing 0.00 | The note titled "Weekend hiking ideas" does not contain any information about the cloud budget. Therefore, I cannot determine what you decided about the cloud budget based on the provided notes.
+EVAL case budget-worry: CitedExpected 0.00 | Your notes don't contain an answer to that.
+EVAL case multi: full marks | Sprint goals for backend platform [note-id: 79716999-FD31-4509-A9F3-E160CF927678] and Sprint goals for mobile [note-id: 78AE90B0-1324-4236-A623-4B30139FCBE0] were written on Thursday 2026-12-31.

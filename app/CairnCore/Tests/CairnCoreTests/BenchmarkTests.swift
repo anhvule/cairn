@@ -1,5 +1,6 @@
 import CairnCore
 import Foundation
+import FoundationModels
 import Testing
 import os
 
@@ -10,10 +11,15 @@ struct BenchmarkTests {
     private func runner(
         _ model: ScriptedModel,
         availability: ModelAvailability = .available,
-        conditions: @escaping @MainActor () -> DeviceConditions = { DeviceConditions() }
+        conditions: @escaping @MainActor () -> DeviceConditions = { DeviceConditions() },
+        usage: (inputTokens: Int, reasoningTokens: Int)? = (12, 0),
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) -> BenchmarkRunner {
-        BenchmarkRunner(
-            backend: "scripted", model: model, availability: { availability }, conditions: conditions)
+        var model = model
+        model.usage = usage
+        return BenchmarkRunner(
+            backend: "scripted", model: model, availability: { availability },
+            conditions: conditions, now: now)
     }
 
     private func collect(_ stream: AsyncThrowingStream<BenchmarkSample, any Error>) async throws -> [BenchmarkSample] {
@@ -37,18 +43,37 @@ struct BenchmarkTests {
     // the cumulative snapshots, would give far more.
     @Test("Tokens are the model's own count, not words in the stream", .timeLimit(.minutes(1)))
     func countsTokens() async throws {
-        let fragments = Array(repeating: "one two three ", count: 80)
+        let fragments = Array(repeating: "one two three ", count: 200)
         let model = ScriptedModel(.text(fragments), beforeFragment: {
             try? await Task.sleep(for: .milliseconds(5))
         })
         let samples = try await collect(runner(model).run(.passes(1)))
 
         for sample in samples {
-            #expect(sample.outputTokens == 80)
+            #expect(sample.inputTokens == 12)
+            #expect(sample.outputTokens == 200)
+            #expect(sample.reasoningTokens == 0)
             let first = try #require(sample.timeToFirstTextMs)
             #expect(first > 0 && first <= sample.totalMs)
-            // At least 5 ms a token, so never above 200 a second.
-            if let speed = sample.tokensPerSecond { #expect(speed > 0 && speed <= 210) }
+            let speed = try #require(sample.tokensPerSecond, "a long reply must get a speed")
+            #expect(speed > 0)
+        }
+    }
+
+    @Test("Tokens spent thinking are counted apart from the reply")
+    func reasoningTokens() async throws {
+        let model = ScriptedModel(.text(["Fine."]))
+        let samples = try await collect(runner(model, usage: (12, 30)).run(.passes(1)))
+
+        #expect(samples.allSatisfy { $0.outputTokens == 31 && $0.reasoningTokens == 30 })
+    }
+
+    @Test("A model that doesn't report its tokens is an error, not a zero")
+    func missingUsage() async throws {
+        let failure = await failure(of: runner(ScriptedModel(.text(["Fine."])), usage: nil).run(.passes(1)))
+        guard case BenchmarkFailure.Problem.missingUsage? = failure?.underlying else {
+            Issue.record("expected missing usage, got \(String(describing: failure))")
+            return
         }
     }
 
@@ -99,31 +124,53 @@ struct BenchmarkTests {
         #expect(first.batteryState == "unplugged")
     }
 
-    @Test("A sustained run repeats the suite until its time is up", .timeLimit(.minutes(1)))
+    // Each prompt takes 200 ms on a clock the test moves, so a slow machine
+    // gets the same samples as a fast one.
+    @Test("A sustained run repeats the suite until its time is up")
     func sustained() async throws {
-        let model = ScriptedModel(.text(["Fine."]), beforeFragment: {
-            try? await Task.sleep(for: .milliseconds(50))
-        })
-        let samples = try await collect(runner(model).run(.sustained(.seconds(1))))
+        var time = ContinuousClock.now
+        let samples = try await collect(runner(ScriptedModel(.text(["Fine."])), conditions: {
+            time += .milliseconds(100)
+            return DeviceConditions()
+        }, now: { time }).run(.sustained(.seconds(1))))
 
-        #expect(samples.count > BenchmarkSuite.prompts.count)
-        #expect(samples.allSatisfy { $0.elapsedSeconds < 1 })
-        #expect(try #require(samples.last).elapsedSeconds > 0.5)
+        let names = BenchmarkSuite.prompts.map(\.name)
+        #expect(samples.map(\.prompt) == names + names.prefix(1))
+        #expect(samples.map(\.pass) == [1, 1, 1, 1, 2])
+        for (sample, expected) in zip(samples, [0, 0.2, 0.4, 0.6, 0.8]) {
+            #expect(abs(sample.elapsedSeconds - expected) < 0.001)
+        }
     }
 
     @Test("An unavailable model is an error that says why, not an empty result")
     func unavailable() async throws {
-        let stream = runner(ScriptedModel(.text(["Fine."])), availability: .appleIntelligenceOff).run(.passes(1))
-        await #expect(throws: SummaryError.unavailable(.appleIntelligenceOff)) {
-            for try await _ in stream {}
-        }
+        let failure = await failure(of: runner(
+            ScriptedModel(.text(["Fine."])), availability: .appleIntelligenceOff).run(.passes(1)))
+        #expect(failure?.reason == .unavailable(.appleIntelligenceOff))
+        #expect(failure?.prompt == nil)
     }
 
-    @Test("A model error reaches the caller")
+    @Test("A model error reaches the caller, with its cause")
     func modelError() async throws {
-        let stream = runner(ScriptedModel(.failure(Failure.rateLimited.error))).run(.passes(1))
-        await #expect(throws: SummaryError.busy) {
+        let failure = await failure(
+            of: runner(ScriptedModel(.failure(Failure.rateLimited.error))).run(.passes(1)))
+        #expect(failure?.reason == .busy)
+        #expect(failure?.prompt == "short-summary")
+        #expect(failure?.underlying is LanguageModelError)
+        // What the command line prints names the prompt and the real error.
+        let text = failure.map(String.init(describing:)) ?? ""
+        #expect(text.contains("short-summary"))
+        #expect(text.contains(String(reflecting: Failure.rateLimited.error)), "\(text)")
+    }
+
+    private func failure(
+        of stream: AsyncThrowingStream<BenchmarkSample, any Error>
+    ) async -> BenchmarkFailure? {
+        do {
             for try await _ in stream {}
+            return nil
+        } catch {
+            return error as? BenchmarkFailure
         }
     }
 
@@ -148,7 +195,7 @@ struct BenchmarkTests {
         let environment = BenchmarkEnvironment(device: "iPhone16,2", os: "iOS 27.3", build: "Release")
         let measured = BenchmarkSample(
             backend: "system", prompt: "short-summary", elapsedSeconds: 12.34,
-            timeToFirstTextMs: 120, outputTokens: 40, tokensPerSecond: 31.5,
+            timeToFirstTextMs: 120, outputTokens: 40, reasoningTokens: 7, tokensPerSecond: 31.5,
             thermalStart: "nominal", thermalEnd: "fair",
             batteryStart: 0.8, batteryEnd: 0.79, batteryState: "unplugged")
         let unmeasured = BenchmarkSample(backend: "system", prompt: "question")
@@ -163,5 +210,8 @@ struct BenchmarkTests {
         #expect(lines[1].hasSuffix("nominal,fair,0.80,0.79,unplugged"))
         #expect(lines[2].hasSuffix(",,,,,"))
         #expect(columns.contains("tokens_per_s") && columns.contains("elapsed_s"))
+        let reasoning = try #require(columns.firstIndex(of: "reasoning_tokens"))
+        #expect(columns[reasoning - 1] == "output_tokens")
+        #expect(lines[1].components(separatedBy: ",")[reasoning + 1] == "7")
     }
 }

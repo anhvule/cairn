@@ -13,13 +13,6 @@ struct EnrichmentBackend: Sendable {
     static var system: EnrichmentBackend {
         EnrichmentBackend(name: "system", model: SystemLanguageModel.default, budget: .system)
     }
-
-    static var mlxScripted: EnrichmentBackend {
-        EnrichmentBackend(
-            name: "mlx",
-            model: ScriptedModel(enrichment: { _ in enrichmentJSON(title: "MLX", tags: ["tag"]) }),
-            budget: .system)
-    }
 }
 
 /// A title and tags: what a case expects, and what a backend produced.
@@ -132,8 +125,16 @@ struct EnrichmentEvaluation: Evaluation {
     var dataset: ArrayLoader<EnrichmentCase> { ArrayLoader(samples: cases) }
 
     func subject(from sample: EnrichmentCase) async throws -> ModelSubject<Filing> {
+        let started = ContinuousClock.now
         let filing = try await file(sample.input)
         produced.withLock { $0[sample.input.name] = filing }
+        // Printed at once, so a run that is cut off still leaves these, and with
+        // every score, so a run made in parts can be averaged over all its cases.
+        let scores = EnrichmentScore.values(filing, for: sample).map { "\($0.0.name)=\($0.1)" }
+        let failure = filing.failure.map { " failure=\($0)" } ?? ""
+        print("EVAL scored \(sample.input.name) \((ContinuousClock.now - started).components.seconds) s "
+            + "\(scores.joined(separator: " ")) | \(filing.title) | \(filing.tags)\(failure)")
+        fflush(stdout)
         return ModelSubject(value: filing)
     }
 

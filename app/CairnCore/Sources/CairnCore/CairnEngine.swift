@@ -18,10 +18,10 @@ public final class CairnEngine {
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let contextBudget: ContextBudget
-    @ObservationIgnored private let model: any LanguageModel
-    @ObservationIgnored private let currentAvailability: @MainActor () -> ModelAvailability
-    @ObservationIgnored private let enricher: Enricher
+    @ObservationIgnored private var contextBudget: ContextBudget
+    @ObservationIgnored private var model: any LanguageModel
+    @ObservationIgnored private var currentAvailability: @MainActor () -> ModelAvailability
+    @ObservationIgnored private var enricher: Enricher
     @ObservationIgnored private let retryDelay: Duration
     /// The one task working through pending notes, if any.
     @ObservationIgnored private var enrichmentRun: Task<Void, Never>?
@@ -445,6 +445,38 @@ public final class CairnEngine {
         try await searchIndex.search(query, notes: notes, limit: limit)
     }
 
+    /// Switches Ask and Enrichment to the chosen backend and remembers it. Also
+    /// call it when the open model's weights have changed.
+    public func setLanguageModelBackend(_ backend: LanguageModelBackend) {
+        LanguageModelBackend.stored = backend
+        MLXLanguageModelLoader.shared.refresh()
+        if backend != .mlx {
+            MLXLanguageModelLoader.shared.unload()
+        }
+        setLanguageModel(
+            LanguageModelBackend.makeModel(backend),
+            availability: { .current(for: backend) },
+            contextBudget: LanguageModelBackend.contextBudget(for: backend))
+    }
+
+    /// Switches the model. An answer or note already in progress finishes on the
+    /// old one, and notes still pending go to the new one.
+    func setLanguageModel(
+        _ model: any LanguageModel,
+        availability: @escaping @MainActor () -> ModelAvailability,
+        contextBudget: ContextBudget
+    ) {
+        self.model = model
+        self.contextBudget = contextBudget
+        currentAvailability = availability
+        enricher = Enricher(model: model, budget: contextBudget)
+        // Errors from the old model say nothing about the new one.
+        attempts = [:]
+        retryAt = nil
+        refreshAvailability()
+        scheduleEnrichment()
+    }
+
     /// Reads the model's availability again.
     public func refreshAvailability() {
         let latest = currentAvailability()
@@ -667,6 +699,8 @@ public final class CairnEngine {
         }
         let date = now()
         let today = DateRange(calendar: calendar, now: date).written(date)
+        // Taken together: a switch while this waits must not mix two models.
+        let model = model
         let budget = contextBudget
         let allTags = tags
         let noteSnapshot = notes

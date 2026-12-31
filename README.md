@@ -24,7 +24,7 @@ _Coming in weeks 5–6. Apple's on-device model vs MLX models: time to first tok
 
 | Path | Contents |
 |---|---|
-| `app/` | The Xcode project |
+| `app/` | The Xcode project. Building it needs Xcode's Metal Toolchain: `xcodebuild -downloadComponent MetalToolchain` |
 | `playground/` | Throwaway experiments |
 | `python/` | `uv` environment: `mlx-lm`, `coreai-torch`, `coreai-opt` |
 | `benchmarks/` | Raw results (CSV) and charts |

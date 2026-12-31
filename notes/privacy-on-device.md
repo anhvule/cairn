@@ -51,10 +51,12 @@ Then open the trace and look for connections under Cairn. The walk uses the memo
 | Speech to text | `Transcription.onDevice` | `SpeechAnalyzer`; iOS may download the language's speech model first |
 | Text in photos | `OCR.onDevice` | Vision |
 | Search | `CairnEngine.search` | an index in SwiftData, `NLContextualEmbedding`, or `CoreAIEmbedder` with a model file copied to the phone |
-| Ask, summaries, enrichment | `LanguageModelSession` | the on-device model; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
+| Ask, summaries, enrichment | `LanguageModelSession` | Apple's on-device model, or the MLX model running inside the app; Private Cloud Compute is not used ([0003](decisions/0003-private-cloud-compute-not-built.md)) |
 | Spotlight | `SpotlightIndex` | the phone's own Spotlight index, which gets each note's name, text, summary, tags and date. Deleting a note removes its item |
 
 The only code in the app that asks for a download is `BackgroundAssetsModelDownloader` ([0019](decisions/0019-model-weights-download.md)). It requests a model file by its address or pack name and passes nothing from a note.
+
+Since [#16](https://github.com/anhvule/cairn/issues/16) the app also links swift-transformers for the MLX model's tokenizer, and that package brings HTTP code for downloading models. Cairn only calls its loader for a local folder (`AutoTokenizer.from(modelFolder:)`). The trace above was made before that and did not run MLX.
 
 Notes are in Application Support and are not excluded from backup, so an iCloud or computer backup of the phone includes them.
 

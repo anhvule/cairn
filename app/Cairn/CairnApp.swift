@@ -11,9 +11,9 @@ struct CairnApp: App {
             case .ready(let engine):
                 NoteListView(engine: engine)
                     .tint(.readableTint)
-            case .benchmark(let engine, let benchmark):
+            case .benchmark(let benchmark):
                 NavigationStack {
-                    BenchmarkView(engine: engine, autostart: benchmark)
+                    BenchmarkView(autostart: benchmark)
                 }
                 .tint(.readableTint)
             case .failed(let message):
@@ -29,15 +29,14 @@ struct CairnApp: App {
 
 private enum Launch {
     case ready(CairnEngine)
-    case benchmark(CairnEngine, BenchmarkLaunch)
+    case benchmark(BenchmarkLaunch)
     case failed(String)
 
     @MainActor
     init() {
         do {
             if let benchmark = BenchmarkLaunch() {
-                MLXLanguageModelLoader.shared.refresh()
-                self = .benchmark(try CairnEngine(storage: .inMemory), benchmark)
+                self = .benchmark(benchmark)
             } else {
                 self = .ready(try Self.openEngine())
             }
@@ -51,15 +50,15 @@ private enum Launch {
         #if DEBUG
         // Hosting a test run must never open, or migrate, the person's notes.
         let isTestHost = NSClassFromString("XCTestCase") != nil
-        MLXLanguageModelLoader.shared.refresh()
         let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
         let scripted = DebugFixtures.scriptedModel
         let engine = try CairnEngine(
             storage: isTestHost || DebugFixtures.usesMemoryStore ? .inMemory : .onDisk,
             model: scripted ?? LanguageModelBackend.makeModel(backend),
-            availability: DebugAvailability.provider() ?? { scripted == nil ? .system : .available },
+            availability: DebugAvailability.provider(for: backend)
+                ?? { scripted == nil ? .current(for: backend) : .available },
             contextBudget: scripted == nil
-                ? DebugAvailability.contextBudget()
+                ? DebugAvailability.contextBudget(for: backend)
                 : ContextBudget(contextSize: 4096) { $0.count / 4 }
         )
         try DebugFixtures.seed(engine)
@@ -70,9 +69,11 @@ private enum Launch {
         }
         return engine
         #else
-        MLXLanguageModelLoader.shared.refresh()
-        let model = LanguageModelBackend.makeModel(LanguageModelBackend.stored)
-        return try CairnEngine(model: model)
+        let backend = LanguageModelBackend.stored
+        return try CairnEngine(
+            model: LanguageModelBackend.makeModel(backend),
+            availability: { .current(for: backend) },
+            contextBudget: LanguageModelBackend.contextBudget(for: backend))
         #endif
     }
 }

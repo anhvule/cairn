@@ -112,7 +112,7 @@ struct NoteListView: View {
                 AdvancedSettingsView(engine: engine)
             }
             .navigationDestination(for: BenchmarkRoute.self) { _ in
-                BenchmarkView(engine: engine)
+                BenchmarkView()
             }
             .navigationDestination(for: PrivacyRoute.self) { _ in
                 PrivacyView()

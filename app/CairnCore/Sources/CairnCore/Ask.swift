@@ -32,6 +32,9 @@ extension SummaryError {
     /// What to tell someone whose question failed this way.
     public var askMessage: String {
         switch self {
+        case .unavailable(.mlxNeedsDevice), .unavailable(.mlxWeightsMissing),
+             .unavailable(.mlxNotEnoughMemory), .unavailable(.mlxLoadFailed):
+            "The open model can't run. Open Advanced to see why."
         case .unavailable: "The on-device model isn't ready yet. Try again in a moment."
         case .busy: "The model is busy. Try again in a moment."
         case .tooLong: "That question needs more than the model can read at once. Try a narrower one."

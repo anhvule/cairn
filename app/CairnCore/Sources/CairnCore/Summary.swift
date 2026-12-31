@@ -15,6 +15,11 @@ public enum SummaryError: Error, Equatable, Sendable {
     /// Anything else, including an empty reply.
     case failed
 
+    /// Why the model can't run, when that is the problem.
+    var unavailableReason: ModelAvailability? {
+        if case .unavailable(let reason) = self { reason } else { nil }
+    }
+
     init(_ error: any Error) {
         switch error {
         case let error as SummaryError:

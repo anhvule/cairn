@@ -23,7 +23,10 @@ public struct BenchmarkSample: Identifiable, Sendable {
     /// The framework's own counts, not an estimate from the text.
     public var inputTokens: Int
     public var cachedInputTokens: Int
+    /// Everything the model generated, including `reasoningTokens`.
     public var outputTokens: Int
+    /// The part of `outputTokens` spent thinking, which is not in the reply.
+    public var reasoningTokens: Int
     /// Tokens after the first text, over the time they took. `nil` for a reply
     /// too short to time.
     public var tokensPerSecond: Double?
@@ -49,6 +52,7 @@ public struct BenchmarkSample: Identifiable, Sendable {
         inputTokens: Int = 0,
         cachedInputTokens: Int = 0,
         outputTokens: Int = 0,
+        reasoningTokens: Int = 0,
         tokensPerSecond: Double? = nil,
         totalMs: Double = 0,
         peakAppMemoryMB: Double = 0,
@@ -68,6 +72,7 @@ public struct BenchmarkSample: Identifiable, Sendable {
         self.inputTokens = inputTokens
         self.cachedInputTokens = cachedInputTokens
         self.outputTokens = outputTokens
+        self.reasoningTokens = reasoningTokens
         self.tokensPerSecond = tokensPerSecond
         self.totalMs = totalMs
         self.peakAppMemoryMB = peakAppMemoryMB
@@ -179,7 +184,7 @@ public enum BenchmarkSuite {
         let header = [
             "timestamp", "device", "os", "build", "backend", "prompt", "pass", "elapsed_s",
             "first_text_ms", "first_text_tokens", "input_tokens", "cached_input_tokens", "output_tokens",
-            "tokens_per_s", "total_ms", "peak_app_memory_mb", "thermal_start", "thermal_end",
+            "reasoning_tokens", "tokens_per_s", "total_ms", "peak_app_memory_mb", "thermal_start", "thermal_end",
             "battery_start", "battery_end", "battery_state",
         ]
         let formatter = ISO8601DateFormatter()
@@ -193,7 +198,7 @@ public enum BenchmarkSuite {
                 sample.backend, sample.prompt, String(sample.pass), number(sample.elapsedSeconds, 1),
                 number(sample.timeToFirstTextMs, 0), String(sample.firstTextTokens),
                 String(sample.inputTokens), String(sample.cachedInputTokens), String(sample.outputTokens),
-                number(sample.tokensPerSecond, 2), number(sample.totalMs, 0),
+                String(sample.reasoningTokens), number(sample.tokensPerSecond, 2), number(sample.totalMs, 0),
                 number(sample.peakAppMemoryMB, 1),
                 sample.thermalStart ?? "", sample.thermalEnd ?? "",
                 number(sample.batteryStart, 2), number(sample.batteryEnd, 2), sample.batteryState ?? "",
@@ -244,6 +249,27 @@ public struct BenchmarkTrend: Identifiable, Sendable, Equatable {
     }
 }
 
+/// Why a run stopped early. Samples measured before it are still good.
+public struct BenchmarkFailure: Error, CustomStringConvertible {
+    /// Things that go wrong without the model throwing.
+    public enum Problem: Error {
+        case noReply
+        /// The model didn't say how many tokens it read or wrote.
+        case missingUsage
+    }
+
+    /// The prompt that failed, or `nil` when none was started.
+    public let prompt: String?
+    /// What to tell the person.
+    public let reason: SummaryError
+    /// What actually happened, for a log.
+    public let underlying: any Error
+
+    public var description: String {
+        "\(prompt.map { "prompt \($0): " } ?? "")\(reason), caused by: \(String(reflecting: underlying))"
+    }
+}
+
 /// Runs the suite on one backend.
 @MainActor
 public struct BenchmarkRunner {
@@ -262,41 +288,48 @@ public struct BenchmarkRunner {
     private let model: any LanguageModel
     private let availability: @MainActor () -> ModelAvailability
     private let conditions: @MainActor () -> DeviceConditions
+    private let now: @MainActor () -> ContinuousClock.Instant
 
     /// - Parameters:
     ///   - backend: the name written beside every result.
     ///   - model: what to measure.
     ///   - availability: whether that model can run. Read once, at the start.
     ///   - conditions: reads heat and battery. Tests inject values.
+    ///   - now: the clock that places prompts in the run and ends a sustained
+    ///     one. Speeds are always measured in real time.
     public init(
         backend: String,
         model: any LanguageModel,
         availability: @escaping @MainActor () -> ModelAvailability,
-        conditions: @escaping @MainActor () -> DeviceConditions = DeviceConditions.current
+        conditions: @escaping @MainActor () -> DeviceConditions = DeviceConditions.current,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.backend = backend
         self.model = model
         self.availability = availability
         self.conditions = conditions
+        self.now = now
     }
 
     /// Streams each sample as it is measured, so a run that fails or is
-    /// cancelled keeps what it had. Throws a `SummaryError`.
+    /// cancelled keeps what it had. Throws a `BenchmarkFailure`.
     public func run(_ mode: Mode) -> AsyncThrowingStream<BenchmarkSample, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 let wasMonitoring = UIDevice.current.isBatteryMonitoringEnabled
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 defer { UIDevice.current.isBatteryMonitoringEnabled = wasMonitoring }
+                var prompt: String?
                 do {
                     let state = availability()
                     guard state == .available else { throw SummaryError.unavailable(state) }
-                    let start = ContinuousClock.now
+                    let start = now()
                     var pass = 1
                     run: while true {
                         if case .passes(let count) = mode, pass > count { break }
                         for (name, text) in BenchmarkSuite.prompts {
-                            if case .sustained(let limit) = mode, start.duration(to: .now) >= limit { break run }
+                            if case .sustained(let limit) = mode, start.duration(to: now()) >= limit { break run }
+                            prompt = name
                             continuation.yield(try await measure(name, text, pass: pass, runStart: start))
                         }
                         pass += 1
@@ -306,7 +339,8 @@ public struct BenchmarkRunner {
                     if error is CancellationError || Task.isCancelled {
                         continuation.finish()
                     } else {
-                        continuation.finish(throwing: SummaryError(error))
+                        continuation.finish(throwing: BenchmarkFailure(
+                            prompt: prompt, reason: SummaryError(error), underlying: error))
                     }
                 }
             }
@@ -317,6 +351,7 @@ public struct BenchmarkRunner {
     private func measure(
         _ name: String, _ text: String, pass: Int, runStart: ContinuousClock.Instant
     ) async throws -> BenchmarkSample {
+        let elapsed = runStart.duration(to: now())
         let before = conditions()
         let memory = PeakMemory()
         defer { memory.stop() }
@@ -344,7 +379,11 @@ public struct BenchmarkRunner {
         }
         let end = ContinuousClock.now
         try Task.checkCancellation()
-        guard let firstText, let usage else { throw SummaryError.failed }
+        guard let firstText, let usage else { throw BenchmarkFailure.Problem.noReply }
+        // Every prompt and reply has tokens, so a zero is a count nobody made.
+        guard usage.input.totalTokenCount > 0, usage.output.totalTokenCount > 0 else {
+            throw BenchmarkFailure.Problem.missingUsage
+        }
         let after = conditions()
 
         let laterTokens = usage.output.totalTokenCount - firstText.tokens
@@ -354,12 +393,13 @@ public struct BenchmarkRunner {
             backend: backend,
             prompt: name,
             pass: pass,
-            elapsedSeconds: runStart.duration(to: start) / .seconds(1),
+            elapsedSeconds: elapsed / .seconds(1),
             timeToFirstTextMs: start.duration(to: firstText.at) / .milliseconds(1),
             firstTextTokens: firstText.tokens,
             inputTokens: usage.input.totalTokenCount,
             cachedInputTokens: usage.input.cachedTokenCount,
             outputTokens: usage.output.totalTokenCount,
+            reasoningTokens: usage.output.reasoningTokenCount,
             tokensPerSecond: laterTokens >= Self.fewestTimedTokens && laterSeconds > 0
                 ? Double(laterTokens) / laterSeconds : nil,
             totalMs: start.duration(to: end) / .milliseconds(1),
