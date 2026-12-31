@@ -15,28 +15,35 @@ struct AdvancedSettingsView: View {
                     Text("Cairn index").tag(AskRetrievalBackend.cairnIndex)
                     Text("Spotlight tool (experiment)").tag(AskRetrievalBackend.spotlightTool)
                 }
+                .modifier(ReadableChoices())
+                .accessibilityIdentifier("retrieval-picker")
             } footer: {
                 Text("Spotlight compares Apple's index with Cairn's semantic search. Default stays on Cairn.")
+                    .foregroundStyle(Color.readableSecondary)
             }
-            Section("Semantic search") {
+            Section(readable: "Semantic search") {
                 Picker("Embedder", selection: $embedder) {
                     ForEach(EmbedderChoice.allCases, id: \.self) { choice in
                         Text(choice.displayName).tag(choice)
                     }
                 }
+                .modifier(ReadableChoices())
+                .accessibilityIdentifier("embedder-picker")
                 .onChange(of: embedder) {
                     engine.setEmbedderChoice(embedder)
                 }
                 Text("Place the converted Core ML package at Documents/embeddings/sentence.mlpackage. Steps are in python/README.md.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             }
-            Section("Language model") {
+            Section(readable: "Language model") {
                 Picker("Backend", selection: $backend) {
                     ForEach(LanguageModelBackend.allCases, id: \.self) { choice in
                         Text(choice.displayName).tag(choice)
                     }
                 }
+                .modifier(ReadableChoices())
+                .accessibilityIdentifier("backend-picker")
                 .onChange(of: backend) {
                     LanguageModelBackend.stored = backend
                     MLXLanguageModelLoader.shared.refresh()
@@ -50,6 +57,19 @@ struct AdvancedSettingsView: View {
         .onAppear {
             weights.refreshInstalled()
             MLXLanguageModelLoader.shared.refresh()
+        }
+    }
+}
+
+/// A menu picker cuts its value short in large text, so large text opens a list.
+private struct ReadableChoices: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        if textSize.isAccessibilitySize {
+            content.pickerStyle(.navigationLink)
+        } else {
+            content
         }
     }
 }

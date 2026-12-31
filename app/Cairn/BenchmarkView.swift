@@ -17,12 +17,13 @@ struct BenchmarkView: View {
                     .disabled(running || engine.availability != .available)
             } footer: {
                 Text("Uses streamed summaries with os_signpost intervals for Instruments.")
+                    .foregroundStyle(Color.readableSecondary)
             }
             if let error {
-                Section { Text(error).foregroundStyle(.red) }
+                Section { Text(error).foregroundStyle(Color.readableError) }
             }
             if !samples.isEmpty {
-                Section("Results") {
+                Section(readable: "Results") {
                     ForEach(samples) { sample in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(sample.promptName).font(.headline)
@@ -32,7 +33,7 @@ struct BenchmarkView: View {
                                     + " · \(Int(sample.peakMemoryMB)) MB peak"
                             )
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.readableSecondary)
                         }
                     }
                 }

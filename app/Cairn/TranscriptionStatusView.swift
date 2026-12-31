@@ -8,7 +8,7 @@ struct TranscriptionStatusView: View {
     var body: some View {
         Label(title, systemImage: symbol)
             .font(.caption)
-            .foregroundStyle(status == .failed ? .red : .secondary)
+            .foregroundStyle(status == .failed ? Color.readableError : Color.readableSecondary)
             .accessibilityIdentifier("transcription-status")
     }
 

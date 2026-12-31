@@ -7,6 +7,14 @@ struct AskView: View {
 
     @Bindable var session: AskSession
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @FocusState private var isTyping: Bool
+
+    /// A prompt stays on one line, so large text gets one that fits.
+    private var prompt: String {
+        textSize.isAccessibilitySize ? "Your question" : "What did I note this week?"
+    }
+
     var body: some View {
         List {
             if let notice = engine.availability.notice {
@@ -15,7 +23,8 @@ struct AskView: View {
                 }
             }
             Section {
-                TextField("What did I note this week?", text: $session.question, axis: .vertical)
+                TextField(prompt, text: $session.question, axis: .vertical)
+                    .focused($isTyping)
                     .submitLabel(.send)
                     .onChange(of: session.question) {
                         // A field that grows with its text gets a newline, not a submit.
@@ -43,18 +52,18 @@ struct AskView: View {
             if let failure = session.failure {
                 Section {
                     Text(failure)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.readableError)
                         .accessibilityIdentifier("ask-error")
                 }
             }
             if let answer = session.answer {
-                Section("Answer") {
+                Section(readable: "Answer") {
                     Text(answer.text)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(
-                            session.isAnswering ? "Answer is being generated." : answer.text)
+                            session.isAnswering ? "Answer is being generated." : answer.spokenText)
                         .accessibilityIdentifier("answer-text")
                 }
                 if !answer.citations.isEmpty {
@@ -68,7 +77,7 @@ struct AskView: View {
                                         .font(.headline)
                                     Text(citation.passage)
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.readableSecondary)
                                         .lineLimit(2)
                                 }
                             }
@@ -77,9 +86,11 @@ struct AskView: View {
                         }
                     } header: {
                         Text("Cited notes")
+                            .foregroundStyle(Color.readableSecondary)
                     } footer: {
                         if answer.omittedCount > 0 {
                             Text("^[\(answer.omittedCount) more matching passage](inflect: true) didn't fit.")
+                                .foregroundStyle(Color.readableSecondary)
                         }
                     }
                 }
@@ -96,10 +107,6 @@ struct AskView: View {
                 .accessibilityIdentifier("ask-new-conversation")
             }
         }
-        .onChange(of: session.isAnswering) { wasAnswering, isAnswering in
-            guard wasAnswering, !isAnswering, let text = session.answer?.text, !text.isEmpty else { return }
-            AccessibilityNotification.Announcement("Answer ready. \(text)").post()
-        }
         // A change in availability makes an earlier failure out of date.
         .onChange(of: engine.availability) {
             session.failure = nil
@@ -107,6 +114,8 @@ struct AskView: View {
     }
 
     private func ask() {
+        // The keyboard would cover the answer, all of it in large text.
+        isTyping = false
         session.ask(engine)
     }
 }

@@ -20,6 +20,12 @@ public struct Answer: Hashable, Sendable {
         self.notes = notes
         self.omittedCount = omittedCount
     }
+
+    /// `text` for VoiceOver: without the `[note-id: …]` markers the model writes,
+    /// which would be read out one character at a time.
+    public var spokenText: String {
+        text.replacing(/\s*\[note-id:[^\]]*\]/, with: "")
+    }
 }
 
 extension SummaryError {
