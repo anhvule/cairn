@@ -13,7 +13,9 @@ final class SearchIndex {
     /// Nil when there is none to use; search then matches words only.
     private var embedder: (any Embedder)?
     private var rows: [Row] = []
+    /// The one task working through `waiting`, if any.
     private var indexing: Task<Void, Never>?
+    private var waiting: [Note] = []
 
     init(context: ModelContext, embedder: (any Embedder)?) throws {
         self.context = context
@@ -31,14 +33,23 @@ final class SearchIndex {
         self.embedder = embedder
         deleteAllChunks()
         rows = []
+        waiting = []
         scheduleIndex(notes: notes)
     }
 
+    /// Queues notes behind those already waiting, so that a capture during a
+    /// full re-index doesn't cut it short.
     func scheduleIndex(notes: [Note]) {
-        indexing?.cancel()
+        waiting += notes
+        guard indexing == nil else { return }
         indexing = Task { [weak self] in
-            await self?.index(notes: notes)
+            while let note = self?.nextWaiting() { await self?.index(note: note) }
+            self?.indexing = nil
         }
+    }
+
+    private func nextWaiting() -> Note? {
+        waiting.isEmpty ? nil : waiting.removeFirst()
     }
 
     func index(notes: [Note]) async {
@@ -48,14 +59,16 @@ final class SearchIndex {
     }
 
     func index(note: Note) async {
-        remove(noteID: note.id)
-        let pieces = NoteChunker.chunks(in: note.text)
-        guard let embedder, !note.text.isEmpty, !pieces.isEmpty else { return }
+        let pieces = note.text.isEmpty ? [] : NoteChunker.chunks(in: note.text)
+        // Vectors of words no longer in the note go now. The others stay until
+        // there are new ones: there may be no embedder to make them, or it may fail.
+        if Set(storedPassages(of: note.id)) != Set(pieces) { remove(noteID: note.id) }
+        guard let embedder, !pieces.isEmpty else { return }
         do {
             let vectors = try await embedder.embed(pieces)
-            // Meanwhile the embedder may have been switched, or another run may
-            // have indexed this note.
-            guard uses(embedder) else { return }
+            // Meanwhile the embedder may have been switched, the note deleted, or
+            // another run may have indexed it.
+            guard uses(embedder), isStored(note.id) else { return }
             remove(noteID: note.id)
             for (passage, vector) in zip(pieces, vectors) {
                 let record = ChunkRecord(
@@ -82,6 +95,16 @@ final class SearchIndex {
             stored.forEach { context.delete($0) }
             try? context.save()
         }
+    }
+
+    private func storedPassages(of noteID: Note.ID) -> [String] {
+        let descriptor = FetchDescriptor<ChunkRecord>(predicate: #Predicate { $0.noteID == noteID })
+        return ((try? context.fetch(descriptor)) ?? []).map(\.passage)
+    }
+
+    private func isStored(_ id: Note.ID) -> Bool {
+        let descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
+        return ((try? context.fetchCount(descriptor)) ?? 0) > 0
     }
 
     func search(
