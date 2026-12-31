@@ -71,8 +71,13 @@ struct AudioPlayerView: View {
     let playback: Playback
     let url: URL
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack {
+        // Side by side, the largest text would break "Play" across two lines.
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        layout {
             Button(
                 playback.isPlaying ? "Pause" : "Play",
                 systemImage: playback.isPlaying ? "pause.fill" : "play.fill"
@@ -80,11 +85,11 @@ struct AudioPlayerView: View {
                 playback.isPlaying ? playback.pause() : playback.play(url)
             }
             .accessibilityIdentifier("play-button")
-            Spacer()
+            if !textSize.isAccessibilitySize { Spacer() }
             if let duration = playback.duration {
                 Text("\(time(playback.position)) / \(time(duration))")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
                     .accessibilityIdentifier("playback-time")
             }
         }
@@ -92,7 +97,7 @@ struct AudioPlayerView: View {
         if let failure = playback.failure {
             Text(failure)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(Color.readableError)
         }
     }
 

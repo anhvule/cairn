@@ -10,14 +10,18 @@ struct CairnApp: App {
             switch launch {
             case .ready(let engine):
                 NoteListView(engine: engine)
-                    .dynamicTypeSize(.xSmall ... .accessibility5)
+                    .tint(.readableTint)
+            case .benchmark(let engine, let benchmark):
+                NavigationStack {
+                    BenchmarkView(engine: engine, autostart: benchmark)
+                }
+                .tint(.readableTint)
             case .failed(let message):
                 ContentUnavailableView(
                     "Cairn can't open your notes",
                     systemImage: "exclamationmark.triangle",
                     description: Text(message)
                 )
-                .dynamicTypeSize(.xSmall ... .accessibility5)
             }
         }
     }
@@ -25,12 +29,18 @@ struct CairnApp: App {
 
 private enum Launch {
     case ready(CairnEngine)
+    case benchmark(CairnEngine, BenchmarkLaunch)
     case failed(String)
 
     @MainActor
     init() {
         do {
-            self = .ready(try Self.openEngine())
+            if let benchmark = BenchmarkLaunch() {
+                MLXLanguageModelLoader.shared.refresh()
+                self = .benchmark(try CairnEngine(storage: .inMemory), benchmark)
+            } else {
+                self = .ready(try Self.openEngine())
+            }
         } catch {
             self = .failed(error.localizedDescription)
         }
@@ -43,13 +53,16 @@ private enum Launch {
         let isTestHost = NSClassFromString("XCTestCase") != nil
         MLXLanguageModelLoader.shared.refresh()
         let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
-        let model = LanguageModelBackend.makeModel(backend)
+        let scripted = DebugFixtures.scriptedModel
         let engine = try CairnEngine(
-            storage: isTestHost ? .inMemory : .onDisk,
-            model: model,
-            availability: DebugAvailability.provider() ?? { .system },
-            contextBudget: DebugAvailability.contextBudget()
+            storage: isTestHost || DebugFixtures.usesMemoryStore ? .inMemory : .onDisk,
+            model: scripted ?? LanguageModelBackend.makeModel(backend),
+            availability: DebugAvailability.provider() ?? { scripted == nil ? .system : .available },
+            contextBudget: scripted == nil
+                ? DebugAvailability.contextBudget()
+                : ContextBudget(contextSize: 4096) { $0.count / 4 }
         )
+        try DebugFixtures.seed(engine)
         // To get a voice note onto a simulator without the file picker:
         //     -cairn-import-audio <path>
         if let path = UserDefaults.standard.string(forKey: "cairn-import-audio") {

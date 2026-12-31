@@ -33,6 +33,7 @@ public final class LiveRecording {
     @ObservationIgnored private var transcribing: Task<Void, Never>?
     @ObservationIgnored private var watching: [Task<Void, Never>] = []
     @ObservationIgnored private var isRunning = true
+    @ObservationIgnored private var usesMicrophone = true
 
     /// Asks for the microphone if needed and starts recording.
     public static func start(
@@ -93,6 +94,28 @@ public final class LiveRecording {
         watch()
     }
 
+    #if DEBUG
+    /// A recording of silence with these words already heard, so a UI test can
+    /// show the record screen without opening a microphone.
+    public static func silent(heard words: String) throws -> LiveRecording {
+        try LiveRecording(silentWith: words)
+    }
+
+    private init(silentWith words: String) throws {
+        url = FileManager.default.temporaryDirectory
+            .appending(path: "Recording-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+        let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_000)!
+        silence.frameLength = 16_000
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        try file.write(from: silence)
+        tape = Tape(file)
+        (audio, feed) = AsyncStream.makeStream(of: AVReadOnlyAudioPCMBuffer.self)
+        usesMicrophone = false
+        transcript = words
+    }
+    #endif
+
     /// Ends the recording and finishes the file at `url`.
     public func stop() throws {
         end()
@@ -114,10 +137,13 @@ public final class LiveRecording {
         guard isRunning else { return }
         isRunning = false
         watching.forEach { $0.cancel() }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if usesMicrophone {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
         tape.close()
         transcribing?.cancel()
+        guard usesMicrophone else { return }
         try? AVAudioSession.sharedInstance()
             .setActive(false, options: .notifyOthersOnDeactivation)
     }

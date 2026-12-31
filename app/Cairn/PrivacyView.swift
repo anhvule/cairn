@@ -11,6 +11,7 @@ struct PrivacyView: View {
                 Text(PrivacyStatement.body)
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("privacy-statement")
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -24,10 +25,12 @@ enum PrivacyStatement {
     static let title = "What runs on your device"
 
     static let body = """
-        Cairn keeps your notes on this iPhone or iPad. Capture, search, and Ask use on-device storage and Apple's on-device intelligence (and optional open models you install yourself). Your note text, photos, audio, and search index are not sent to Cairn's servers because Cairn has no servers for your content.
+        Everything Cairn does with your notes happens on this iPhone: saving them, turning speech into text, reading the text in photos, searching, adding titles, summaries and tags, and answering questions. Cairn sends your notes nowhere. It has no servers, no accounts and no analytics.
 
-        Voice transcription and photo text recognition run with system on-device APIs. Ask packs passages from your notes into the on-device language model; optional OCR during Ask reads image files already saved in the app sandbox.
+        Answers and summaries come from Apple's on-device model, or from an open model if you choose one in Advanced. Cairn doesn't use Private Cloud Compute.
 
-        Apple may process some requests through Apple Intelligence according to your system settings. Cairn does not add a separate cloud upload for your note content. Features that would send note text off the device would require an explicit choice in the app, not silent fallback.
+        Downloading a model uses the network. It fetches files to this iPhone and sends none of your notes. That is true of an open model you download in Advanced, and of the speech and language models iOS downloads for Cairn.
+
+        Cairn adds your notes to this iPhone's Spotlight, so you can find them from the Home Screen. If you back up this iPhone, to iCloud or to a computer, the backup includes your notes.
         """
 }

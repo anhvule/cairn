@@ -36,6 +36,8 @@ func spotlightAnswerStream(
 
                     Today is \(today).
                     """
+                let signpost = ModelSignpost.begin("AskSpotlight")
+                defer { ModelSignpost.end("AskSpotlight", id: signpost) }
                 let session = LanguageModelSession(
                     model: model,
                     tools: [tool],

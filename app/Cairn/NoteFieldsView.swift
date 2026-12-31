@@ -11,17 +11,17 @@ struct NoteFieldsView: View {
     @State private var saveError: String?
 
     var body: some View {
-        Section("Title") {
-            EditableText(prompt: "No title", value: note.title ?? "", identifier: "title-field") { title in
+        Section(readable: "Title") {
+            EditableText(label: "Title", prompt: "No title", value: note.title ?? "", identifier: "title-field") { title in
                 save { try engine.setTitle(title, of: note.id) }
             }
         }
-        Section("Summary") {
-            EditableText(prompt: "No summary", value: note.summary ?? "", identifier: "summary-field") { summary in
+        Section(readable: "Summary") {
+            EditableText(label: "Summary", prompt: "No summary", value: note.summary ?? "", identifier: "summary-field") { summary in
                 save { try engine.setSummary(summary, of: note.id) }
             }
         }
-        Section("Tags") {
+        Section(readable: "Tags") {
             ForEach(note.tags, id: \.self) { tag in
                 Text(tag)
             }
@@ -49,7 +49,7 @@ struct NoteFieldsView: View {
             if let saveError {
                 Text(saveError)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.readableError)
             }
         }
     }

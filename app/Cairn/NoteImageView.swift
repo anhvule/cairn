@@ -12,6 +12,7 @@ struct NoteImageView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
+                    .accessibilityLabel("Original photo")
                     .accessibilityIdentifier("note-image")
             } else {
                 ProgressView()

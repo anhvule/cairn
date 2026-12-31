@@ -20,12 +20,12 @@ struct NoteDetailView: View {
     var body: some View {
         List {
             if let audio = note.audioURL {
-                Section("Recording") {
+                Section(readable: "Recording") {
                     AudioPlayerView(playback: playback, url: audio)
                 }
                 transcript
             } else if let image = note.imageURL {
-                Section("Image") {
+                Section(readable: "Image") {
                     NoteImageView(url: image)
                 }
                 extractedText
@@ -68,11 +68,12 @@ struct NoteDetailView: View {
     }
 
     private var transcript: some View {
-        Section("Transcript") {
+        Section(readable: "Transcript") {
             if let status = note.transcription, status != .done {
                 TranscriptionStatusView(status: status)
             }
             EditableText(
+                label: "Transcript",
                 prompt: note.transcription == .pending ? "Or type it yourself" : "No transcript",
                 value: note.text,
                 identifier: "transcript-field"
@@ -88,17 +89,18 @@ struct NoteDetailView: View {
             if let saveError {
                 Text(saveError)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.readableError)
             }
         }
     }
 
     private var extractedText: some View {
-        Section("Text") {
+        Section(readable: "Text") {
             if let status = note.ocr, status != .done {
                 OCRStatusView(status: status)
             }
             EditableText(
+                label: "Text in the photo",
                 prompt: note.ocr == .pending ? "Or type it yourself" : "No text",
                 value: note.text,
                 identifier: "note-text-field"
@@ -114,13 +116,13 @@ struct NoteDetailView: View {
             if let saveError {
                 Text(saveError)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.readableError)
             }
         }
     }
 
     private var liveSummary: some View {
-        Section("Live summary") {
+        Section(readable: "Live summary") {
             if !summary.isEmpty {
                 Text(summary)
                     .textSelection(.enabled)
@@ -132,7 +134,7 @@ struct NoteDetailView: View {
                 if let failure {
                     Text(failure)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.readableError)
                         .accessibilityIdentifier("summary-error")
                 }
                 Button {

@@ -20,6 +20,12 @@ public struct Answer: Hashable, Sendable {
         self.notes = notes
         self.omittedCount = omittedCount
     }
+
+    /// `text` for VoiceOver: without the `[note-id: …]` markers the model writes,
+    /// which would be read out one character at a time.
+    public var spokenText: String {
+        text.replacing(/\s*\[note-id:[^\]]*\]/, with: "")
+    }
 }
 
 extension SummaryError {
@@ -122,6 +128,8 @@ private func streamAnswer(
     let history = conversation.promptSection
     let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     do {
+        let signpost = ModelSignpost.begin("Ask")
+        defer { ModelSignpost.end("Ask", id: signpost) }
         let session = LanguageModelSession(
             model: model,
             tools: [NoteOCRTool(notes: allNotes, recognize: recognize)],

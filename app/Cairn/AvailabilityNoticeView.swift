@@ -16,7 +16,7 @@ struct AvailabilityNoticeView: View {
             }
             Text(notice.message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.readableSecondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("availability-notice")
