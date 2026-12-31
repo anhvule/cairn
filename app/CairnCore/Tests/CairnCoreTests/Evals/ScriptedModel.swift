@@ -23,6 +23,9 @@ struct ScriptedModel: LanguageModel {
         case guess(String)
         /// Throws context overflow once, then answers.
         case overflowThenText(String)
+        /// Calls this tool with arguments (JSON) made from the prompt, then
+        /// answers with whatever the tool returned.
+        case call(tool: String, arguments: @Sendable (String) -> String)
         /// One string per session request, in order.
         case sequentialText([String])
     }
@@ -36,6 +39,8 @@ struct ScriptedModel: LanguageModel {
     /// Answers Enrichment's requests, which `reply` doesn't: its structured
     /// request and the plain part summaries of a long note.
     let enrichment: (@Sendable (Request) async throws -> String)?
+    /// The Enrichment sent when there is no `enrichment`.
+    var plainEnrichment = enrichmentJSON()
 
     /// Sent after a `.text` reply, as a real model reports its token counts.
     /// `nil` leaves the framework with only the fragments it saw.
@@ -78,7 +83,7 @@ struct ScriptedModel: LanguageModel {
             if model.enrichment != nil || isStructured {
                 let text = try await model.enrichment?(
                     Request(prompt: Self.lastPrompt(in: request), isStructured: isStructured)
-                ) ?? enrichmentJSON()
+                ) ?? model.plainEnrichment
                 await channel.send(.response(action: .appendText(text, tokenCount: 1)))
                 return
             }
@@ -117,6 +122,14 @@ struct ScriptedModel: LanguageModel {
                     await channel.send(.toolCalls(action: .toolCall(
                         id: "call-1", name: "lookUpNotes",
                         action: .appendArguments(arguments, tokenCount: 1))))
+                }
+            case .call(let tool, let arguments):
+                if let output = Self.toolOutput(in: request) {
+                    await channel.send(.response(action: .appendText("From the tool: \(output)", tokenCount: 1)))
+                } else {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-1", name: tool,
+                        action: .appendArguments(arguments(Self.lastPrompt(in: request)), tokenCount: 1))))
                 }
             case .overflowThenText(let text):
                 if model.overflowAttempts.bump() == 1 {

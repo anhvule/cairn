@@ -3,10 +3,12 @@ import FoundationModels
 import _CoreSpotlight_FoundationModels
 
 /// Ask retrieval that delegates search to `SpotlightSearchTool` (experiment).
+/// The model writes the search; the notes it brings back are the citations.
 @MainActor
 func spotlightAnswerStream(
     to question: String,
     conversation: AskConversation,
+    notes: [Note],
     today: String,
     using model: any LanguageModel,
     recordTurn: @escaping @Sendable (AskConversation.Turn) -> Void
@@ -18,6 +20,11 @@ func spotlightAnswerStream(
                 let tool = SpotlightSearchTool(
                     configuration: .init(sources: [.coreSpotlight(source)])
                 )
+                let found = SpotlightFinds(notes: notes)
+                let listening = Task {
+                    for await reply in tool.searchResults { found.add(reply.content) }
+                }
+                defer { listening.cancel() }
                 let history = conversation.promptSection
                 let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 let instructions = """
@@ -41,8 +48,8 @@ func spotlightAnswerStream(
                     guard !snapshot.content.isEmpty, snapshot.content != latest?.text else { continue }
                     let answer = Answer(
                         text: snapshot.content,
-                        citations: [],
-                        notes: [],
+                        citations: found.citations,
+                        notes: found.notes,
                         omittedCount: 0
                     )
                     latest = answer
@@ -52,7 +59,7 @@ func spotlightAnswerStream(
                     continuation.finish()
                 } else if let latest {
                     recordTurn(AskConversation.Turn(
-                        question: question, answer: latest.text, citations: []))
+                        question: question, answer: latest.text, citations: latest.citations))
                     continuation.finish()
                 } else {
                     continuation.finish(throwing: SummaryError.failed)
@@ -66,5 +73,39 @@ func spotlightAnswerStream(
             }
         }
         continuation.onTermination = { _ in task.cancel() }
+    }
+}
+
+/// The notes Spotlight has returned to the model so far, in its order.
+@MainActor
+final class SpotlightFinds {
+    private let known: [String: Note]
+    private(set) var notes: [Note] = []
+
+    init(notes: [Note]) {
+        known = Dictionary(uniqueKeysWithValues: notes.map { ($0.id.uuidString, $0) })
+    }
+
+    /// Spotlight finds whole notes, so the passage is the note's start.
+    var citations: [AskCitation] {
+        notes.map { AskCitation(noteID: $0.id, passage: String($0.text.prefix(400))) }
+    }
+
+    func add(_ content: SpotlightSearchTool.SearchReply.Content) {
+        switch content {
+        case .items(let items): add(items.map(\.item))
+        case .scoredItems(let items): add(items.map(\.item.item))
+        case .groupedItems(let groups): add(groups.values.flatMap { $0.map(\.item) })
+        // Counts, tables and statistics name no notes.
+        default: break
+        }
+    }
+
+    func add(_ items: [CSSearchableItem]) {
+        for item in items {
+            guard let note = known[item.uniqueIdentifier], !notes.contains(where: { $0.id == note.id })
+            else { continue }
+            notes.append(note)
+        }
     }
 }

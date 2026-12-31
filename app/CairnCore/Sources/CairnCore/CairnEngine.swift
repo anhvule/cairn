@@ -46,6 +46,7 @@ public final class CairnEngine {
 
     @ObservationIgnored private var searchIndex: SearchIndex
     @ObservationIgnored private let embedderFactory: () -> (any Embedder)?
+    @ObservationIgnored private let spotlight: SpotlightIndex?
 
     /// Ask retrieval experiment: Cairn's index (default) or Spotlight search tool.
     public var askRetrievalBackend: AskRetrievalBackend = .cairnIndex
@@ -80,6 +81,8 @@ public final class CairnEngine {
     ///   - embedder: builds the chosen semantic search embedder, or nil when it
     ///     can't be used. Called again when the choice changes. Tests inject a fake.
     ///   - recognize: reads text from a photo note's image. The app uses Vision.
+    ///   - spotlight: where notes are also indexed. When nil, only `.onDisk` notes
+    ///     are, so that a test's notes don't end up in the device's Spotlight.
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
@@ -90,7 +93,8 @@ public final class CairnEngine {
         retryDelay: Duration = .seconds(30),
         transcribe: @escaping Transcriber = Transcription.onDevice,
         embedder: @escaping () -> (any Embedder)? = { EmbedderChoice.makeEmbedder() },
-        recognize: @escaping Recognizer = OCR.onDevice
+        recognize: @escaping Recognizer = OCR.onDevice,
+        spotlight: SpotlightIndex? = nil
     ) throws {
         self.transcribe = transcribe
         embedderFactory = embedder
@@ -102,6 +106,7 @@ public final class CairnEngine {
         self.enricher = Enricher(model: model, budget: contextBudget)
         self.retryDelay = retryDelay
         self.availability = availability()
+        var spotlight = spotlight
         let schema = Schema(versionedSchema: SchemaV4.self)
         let configuration: ModelConfiguration
         switch storage {
@@ -115,11 +120,13 @@ public final class CairnEngine {
             audioDirectory = Self.audioDirectory(beside: Self.defaultStoreURL)
             imageDirectory = Self.imageDirectory(beside: Self.defaultStoreURL)
             configuration = try Self.fileConfiguration(schema: schema, url: Self.defaultStoreURL)
+            spotlight = spotlight ?? SpotlightIndex()
         case .file(let url):
             audioDirectory = Self.audioDirectory(beside: url)
             imageDirectory = Self.imageDirectory(beside: url)
             configuration = try Self.fileConfiguration(schema: schema, url: url)
         }
+        self.spotlight = spotlight
         container = try ModelContainer(
             for: schema,
             migrationPlan: CairnMigrationPlan.self,
@@ -131,7 +138,7 @@ public final class CairnEngine {
         self.now = now
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
-        reindexSpotlight()
+        spotlight?.index(notes)
         scheduleTranscription()
         scheduleRecognition()
         scheduleEnrichment()
@@ -150,7 +157,7 @@ public final class CairnEngine {
 
         let note = try insert(NoteRecord(id: UUID(), text: trimmed, createdAt: now()))
         searchIndex.scheduleIndex(notes: [note])
-        SpotlightIndex.index(note: note)
+        spotlight?.index([note])
         scheduleEnrichment()
         return note
     }
@@ -221,7 +228,7 @@ public final class CairnEngine {
             try? FileManager.default.removeItem(at: image)
         }
         searchIndex.remove(noteID: id)
-        SpotlightIndex.remove(noteID: id)
+        spotlight?.remove(id)
         var descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         guard let record = try context.fetch(descriptor).first else { return }
@@ -317,7 +324,6 @@ public final class CairnEngine {
         }
         attempts[id] = nil
         if let updated = notes.first(where: { $0.id == id }) {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
@@ -371,7 +377,6 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
@@ -416,18 +421,12 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
         return true
     }
 
-    private func reindexSpotlight() {
-        for note in notes where !note.text.isEmpty {
-            SpotlightIndex.index(note: note)
-        }
-    }
     // MARK: - Search
 
     /// Waits until every note that can be indexed has been.
@@ -655,7 +654,9 @@ public final class CairnEngine {
             throw error
         }
         if let index = notes.firstIndex(where: { $0.id == id }) {
+            let old = notes[index]
             notes[index] = Note(record, audioDirectory: audioDirectory, imageDirectory: imageDirectory)
+            spotlight?.update(from: old, to: notes[index])
         }
     }
 
@@ -708,6 +709,7 @@ public final class CairnEngine {
                         for try await answer in spotlightAnswerStream(
                             to: question,
                             conversation: conversation.value,
+                            notes: noteSnapshot,
                             today: today,
                             using: model,
                             recordTurn: { turn in conversation.value.append(turn) }

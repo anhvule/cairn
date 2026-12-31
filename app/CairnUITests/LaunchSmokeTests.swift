@@ -4,6 +4,7 @@ final class LaunchSmokeTests: XCTestCase {
     @MainActor
     func testLaunchShowsCaptureFieldAndNoteList() {
         let app = XCUIApplication()
+        app.launchArguments = CairnScreen.safeArguments
         app.launch()
 
         XCTAssertTrue(app.textFields["capture-field"].waitForExistence(timeout: 10))
@@ -16,7 +17,7 @@ final class EmbedderSettingTests: XCTestCase {
     func testChoosingCoreAIWithoutTheModelSaysTheFileIsMissing() {
         let app = XCUIApplication()
         // Overrides the stored choice for this launch only.
-        app.launchArguments = ["-cairn.embedder-choice", "core-ai-sentence"]
+        app.launchArguments = CairnScreen.safeArguments + ["-cairn.embedder-choice", "core-ai-sentence"]
         app.launch()
 
         XCTAssertTrue(app.buttons["advanced-settings"].waitForExistence(timeout: 10))

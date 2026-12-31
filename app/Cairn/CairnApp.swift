@@ -10,18 +10,18 @@ struct CairnApp: App {
             switch launch {
             case .ready(let engine):
                 NoteListView(engine: engine)
-                    .dynamicTypeSize(.xSmall ... .accessibility5)
+                    .tint(.readableTint)
             case .benchmark(let benchmark):
                 NavigationStack {
                     BenchmarkView(autostart: benchmark)
                 }
+                .tint(.readableTint)
             case .failed(let message):
                 ContentUnavailableView(
                     "Cairn can't open your notes",
                     systemImage: "exclamationmark.triangle",
                     description: Text(message)
                 )
-                .dynamicTypeSize(.xSmall ... .accessibility5)
             }
         }
     }
@@ -51,12 +51,17 @@ private enum Launch {
         // Hosting a test run must never open, or migrate, the person's notes.
         let isTestHost = NSClassFromString("XCTestCase") != nil
         let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
+        let scripted = DebugFixtures.scriptedModel
         let engine = try CairnEngine(
-            storage: isTestHost ? .inMemory : .onDisk,
-            model: LanguageModelBackend.makeModel(backend),
-            availability: DebugAvailability.provider(for: backend) ?? { .current(for: backend) },
-            contextBudget: DebugAvailability.contextBudget(for: backend)
+            storage: isTestHost || DebugFixtures.usesMemoryStore ? .inMemory : .onDisk,
+            model: scripted ?? LanguageModelBackend.makeModel(backend),
+            availability: DebugAvailability.provider(for: backend)
+                ?? { scripted == nil ? .current(for: backend) : .available },
+            contextBudget: scripted == nil
+                ? DebugAvailability.contextBudget(for: backend)
+                : ContextBudget(contextSize: 4096) { $0.count / 4 }
         )
+        try DebugFixtures.seed(engine)
         // To get a voice note onto a simulator without the file picker:
         //     -cairn-import-audio <path>
         if let path = UserDefaults.standard.string(forKey: "cairn-import-audio") {

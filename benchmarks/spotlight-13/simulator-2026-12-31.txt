@@ -1,0 +1,122 @@
+# SIMULATOR, not an iPhone. 2026-12-31, iPhone19,2 on iOS 27.3, Debug build with -O.
+# Run on Mac MacBookPro18,1, Apple M1 Pro, macOS 26.7.1. Natural Language vectors made on that Mac.
+# Load average at the start: 409.90 409.09 383.21
+# Command: python/compare_spotlight.sh <simulator id>
+EVAL speed,natural-language,embed-question,runs,120,median_ms,14.29,max_ms,37.31
+# Load average at the end: 336.22 388.40 378.27
+EVAL rank,cairn-natural-language,ask,1,of,20,What groceries did I note?
+EVAL rank,cairn-natural-language,ask,7,of,20,What did I write about hiring?
+EVAL rank,cairn-natural-language,ask,1,of,20,Any budget worries?
+EVAL rank,cairn-natural-language,ask,1,of,20,Sprint goals
+EVAL retrieval,cairn-natural-language,ask,questions,4,hit@20,1.000,hit@3,0.750,hit@1,0.750,MRR,0.786,notes_cited_mean,20.0
+EVAL speed,cairn-natural-language,ask,runs,12,median_ms,11.98,max_ms,30.13
+EVAL rank,cairn-natural-language,extra,1,of,20,Where are we wasting money on servers?
+EVAL rank,cairn-natural-language,extra,5,of,20,What do I need to buy at the supermarket?
+EVAL rank,cairn-natural-language,extra,4,of,20,When is my teeth cleaning?
+EVAL rank,cairn-natural-language,extra,1,of,20,What is wrong with my bicycle?
+EVAL rank,cairn-natural-language,extra,1,of,20,How did the mobile developer candidate do?
+EVAL rank,cairn-natural-language,extra,7,of,20,Where might the team retreat be?
+EVAL rank,cairn-natural-language,extra,1,of,20,How do I make the noodle soup stock?
+EVAL rank,cairn-natural-language,extra,1,of,20,What did I read about building routines?
+EVAL rank,cairn-natural-language,extra,1,of,20,Which travel document do I have to renew?
+EVAL rank,cairn-natural-language,extra,10,of,20,What is stopping us from shipping?
+EVAL rank,cairn-natural-language,extra,5,of,20,How was my workout?
+EVAL rank,cairn-natural-language,extra,1,of,20,How much more will my apartment cost?
+EVAL rank,cairn-natural-language,extra,1,of,20,What should change on the onboarding screens?
+EVAL rank,cairn-natural-language,extra,6,of,20,What could I get my father for his birthday?
+EVAL rank,cairn-natural-language,extra,2,of,20,Why is my plant sick?
+EVAL rank,cairn-natural-language,extra,2,of,20,What does the person I manage want from their career?
+EVAL rank,cairn-natural-language,extra,1,of,20,What was my idea for translating food menus?
+EVAL rank,cairn-natural-language,extra,1,of,20,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,cairn-natural-language,extra,2,of,20,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,cairn-natural-language,extra,5,of,20,Which department spent more than planned?
+EVAL retrieval,cairn-natural-language,extra,questions,20,hit@20,1.000,hit@3,0.650,hit@1,0.500,MRR,0.638,notes_cited_mean,20.0
+EVAL speed,cairn-natural-language,extra,runs,60,median_ms,11.59,max_ms,20.56
+EVAL rank,cairn-words,ask,none,of,20,What groceries did I note?
+EVAL rank,cairn-words,ask,none,of,20,What did I write about hiring?
+EVAL rank,cairn-words,ask,none,of,0,Any budget worries?
+EVAL rank,cairn-words,ask,1,of,3,Sprint goals
+EVAL retrieval,cairn-words,ask,questions,4,hit@20,0.250,hit@3,0.250,hit@1,0.250,MRR,0.250,notes_cited_mean,10.8
+EVAL speed,cairn-words,ask,runs,12,median_ms,11.43,max_ms,13.05
+EVAL rank,cairn-words,extra,1,of,19,Where are we wasting money on servers?
+EVAL rank,cairn-words,extra,17,of,20,What do I need to buy at the supermarket?
+EVAL rank,cairn-words,extra,2,of,12,When is my teeth cleaning?
+EVAL rank,cairn-words,extra,10,of,12,What is wrong with my bicycle?
+EVAL rank,cairn-words,extra,1,of,17,How did the mobile developer candidate do?
+EVAL rank,cairn-words,extra,12,of,16,Where might the team retreat be?
+EVAL rank,cairn-words,extra,12,of,20,How do I make the noodle soup stock?
+EVAL rank,cairn-words,extra,15,of,20,What did I read about building routines?
+EVAL rank,cairn-words,extra,18,of,20,Which travel document do I have to renew?
+EVAL rank,cairn-words,extra,2,of,17,What is stopping us from shipping?
+EVAL rank,cairn-words,extra,1,of,2,How was my workout?
+EVAL rank,cairn-words,extra,none,of,2,How much more will my apartment cost?
+EVAL rank,cairn-words,extra,6,of,19,What should change on the onboarding screens?
+EVAL rank,cairn-words,extra,1,of,20,What could I get my father for his birthday?
+EVAL rank,cairn-words,extra,none,of,12,Why is my plant sick?
+EVAL rank,cairn-words,extra,1,of,20,What does the person I manage want from their career?
+EVAL rank,cairn-words,extra,3,of,16,What was my idea for translating food menus?
+EVAL rank,cairn-words,extra,1,of,2,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,cairn-words,extra,1,of,1,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,cairn-words,extra,none,of,0,Which department spent more than planned?
+EVAL retrieval,cairn-words,extra,questions,20,hit@20,0.850,hit@3,0.500,hit@1,0.350,MRR,0.447,notes_cited_mean,13.3
+EVAL speed,cairn-words,extra,runs,60,median_ms,9.76,max_ms,13.15
+EVAL indexed,29 notes,seconds until Spotlight finds them,58.1
+EVAL rank,spotlight-meaning,ask,none,of,0,What groceries did I note?
+EVAL rank,spotlight-meaning,ask,1,of,1,What did I write about hiring?
+EVAL rank,spotlight-meaning,ask,none,of,0,Any budget worries?
+EVAL rank,spotlight-meaning,ask,1,of,2,Sprint goals
+EVAL retrieval,spotlight-meaning,ask,questions,4,hit@20,0.500,hit@3,0.500,hit@1,0.500,MRR,0.500,notes_cited_mean,0.8
+EVAL speed,spotlight-meaning,ask,runs,12,median_ms,98.07,max_ms,1334.07
+EVAL rank,spotlight-meaning,extra,none,of,0,Where are we wasting money on servers?
+EVAL rank,spotlight-meaning,extra,none,of,0,What do I need to buy at the supermarket?
+EVAL rank,spotlight-meaning,extra,none,of,0,When is my teeth cleaning?
+EVAL rank,spotlight-meaning,extra,none,of,0,What is wrong with my bicycle?
+EVAL rank,spotlight-meaning,extra,none,of,0,How did the mobile developer candidate do?
+EVAL rank,spotlight-meaning,extra,none,of,0,Where might the team retreat be?
+EVAL rank,spotlight-meaning,extra,none,of,0,How do I make the noodle soup stock?
+EVAL rank,spotlight-meaning,extra,none,of,0,What did I read about building routines?
+EVAL rank,spotlight-meaning,extra,none,of,0,Which travel document do I have to renew?
+EVAL rank,spotlight-meaning,extra,none,of,0,What is stopping us from shipping?
+EVAL rank,spotlight-meaning,extra,none,of,0,How was my workout?
+EVAL rank,spotlight-meaning,extra,none,of,0,How much more will my apartment cost?
+EVAL rank,spotlight-meaning,extra,none,of,0,What should change on the onboarding screens?
+EVAL rank,spotlight-meaning,extra,none,of,0,What could I get my father for his birthday?
+EVAL rank,spotlight-meaning,extra,none,of,0,Why is my plant sick?
+EVAL rank,spotlight-meaning,extra,none,of,0,What does the person I manage want from their career?
+EVAL rank,spotlight-meaning,extra,none,of,0,What was my idea for translating food menus?
+EVAL rank,spotlight-meaning,extra,none,of,0,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,spotlight-meaning,extra,none,of,0,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,spotlight-meaning,extra,none,of,0,Which department spent more than planned?
+EVAL retrieval,spotlight-meaning,extra,questions,20,hit@20,0.000,hit@3,0.000,hit@1,0.000,MRR,0.000,notes_cited_mean,0.0
+EVAL speed,spotlight-meaning,extra,runs,60,median_ms,74.89,max_ms,99.07
+EVAL rank,spotlight-words,ask,none,of,0,What groceries did I note?
+EVAL rank,spotlight-words,ask,1,of,1,What did I write about hiring?
+EVAL rank,spotlight-words,ask,none,of,0,Any budget worries?
+EVAL rank,spotlight-words,ask,2,of,3,Sprint goals
+EVAL retrieval,spotlight-words,ask,questions,4,hit@20,0.500,hit@3,0.500,hit@1,0.250,MRR,0.375,notes_cited_mean,1.0
+EVAL speed,spotlight-words,ask,runs,12,median_ms,69.78,max_ms,110.11
+EVAL rank,spotlight-words,extra,none,of,1,Where are we wasting money on servers?
+EVAL rank,spotlight-words,extra,1,of,1,What do I need to buy at the supermarket?
+EVAL rank,spotlight-words,extra,1,of,1,When is my teeth cleaning?
+EVAL rank,spotlight-words,extra,none,of,0,What is wrong with my bicycle?
+EVAL rank,spotlight-words,extra,1,of,2,How did the mobile developer candidate do?
+EVAL rank,spotlight-words,extra,none,of,0,Where might the team retreat be?
+EVAL rank,spotlight-words,extra,none,of,0,How do I make the noodle soup stock?
+EVAL rank,spotlight-words,extra,none,of,0,What did I read about building routines?
+EVAL rank,spotlight-words,extra,1,of,1,Which travel document do I have to renew?
+EVAL rank,spotlight-words,extra,none,of,0,What is stopping us from shipping?
+EVAL rank,spotlight-words,extra,none,of,0,How was my workout?
+EVAL rank,spotlight-words,extra,none,of,0,How much more will my apartment cost?
+EVAL rank,spotlight-words,extra,none,of,0,What should change on the onboarding screens?
+EVAL rank,spotlight-words,extra,none,of,0,What could I get my father for his birthday?
+EVAL rank,spotlight-words,extra,none,of,0,Why is my plant sick?
+EVAL rank,spotlight-words,extra,1,of,1,What does the person I manage want from their career?
+EVAL rank,spotlight-words,extra,1,of,1,What was my idea for translating food menus?
+EVAL rank,spotlight-words,extra,2,of,2,Khách hàng muốn gì trước cuối tháng?
+EVAL rank,spotlight-words,extra,1,of,1,Tôi cần mua gì cho bọn trẻ?
+EVAL rank,spotlight-words,extra,none,of,0,Which department spent more than planned?
+EVAL retrieval,spotlight-words,extra,questions,20,hit@20,0.400,hit@3,0.400,hit@1,0.350,MRR,0.375,notes_cited_mean,0.6
+EVAL speed,spotlight-words,extra,runs,60,median_ms,71.57,max_ms,76.20
+EVAL updates,edited note found by its new words,true,deleted note gone,true
+EVAL cleanup,dev.cairn.evals,items left,0
+EVAL answers not run: system model available, context size 0

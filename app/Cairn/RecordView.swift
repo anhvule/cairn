@@ -21,7 +21,7 @@ struct RecordView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let failure {
                         Text(failure)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.readableError)
                             .accessibilityIdentifier("record-error")
                     }
                     if let recording {
@@ -86,20 +86,26 @@ struct RecordView: View {
             Text(reason == .unsupportedLanguage
                 ? "Live words aren't available in your iPhone's language. The audio is still being recorded."
                 : "Live words aren't available right now. The audio is still being recorded.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.readableSecondary)
                 .accessibilityIdentifier("live-unavailable")
         }
         if !recording.transcript.isEmpty || recording.transcriptionFailure == nil {
             Text(recording.transcript.isEmpty ? "Listening…" : recording.transcript)
                 .font(.title3)
-                .foregroundStyle(recording.transcript.isEmpty ? .secondary : .primary)
+                .foregroundStyle(recording.transcript.isEmpty ? Color.readableSecondary : Color.primary)
                 .accessibilityIdentifier("live-transcript")
         }
     }
 
     private func start() async {
         do {
+            #if DEBUG
+            let started = DebugFixtures.usesMemoryStore
+                ? try LiveRecording.silent(heard: "Made-up words, as if someone were speaking.")
+                : try await LiveRecording.start()
+            #else
             let started = try await LiveRecording.start()
+            #endif
             // The sheet may have been closed while the person was being asked.
             guard !Task.isCancelled, !isFinished else { return started.cancel() }
             recording = started
