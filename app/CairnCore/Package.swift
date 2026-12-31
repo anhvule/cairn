@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.iOS("27.0")],
     products: [
         .library(name: "CairnCore", targets: ["CairnCore"]),
+        // All that the download extension needs. CairnCore would bring MLX along.
+        .library(name: "WeightsInbox", targets: ["WeightsInbox"]),
     ],
     dependencies: [
         // Exact versions: the adapter to Apple's `LanguageModel` is new and still changing.
@@ -17,6 +19,7 @@ let package = Package(
         .target(
             name: "CairnCore",
             dependencies: [
+                "WeightsInbox",
                 .product(name: "MLX", package: "mlx-swift"),
                 .product(name: "MLXFoundationModels", package: "mlx-swift-lm"),
                 .product(name: "MLXLLM", package: "mlx-swift-lm"),
@@ -31,9 +34,10 @@ let package = Package(
                 .linkedFramework("_CoreSpotlight_FoundationModels"),
             ]
         ),
+        .target(name: "WeightsInbox"),
         .testTarget(
             name: "CairnCoreTests",
-            dependencies: ["CairnCore"],
+            dependencies: ["CairnCore", "WeightsInbox"],
             resources: [
                 .process("Device/voice-note.m4a"),
                 .process("Device/fixture-document.png"),

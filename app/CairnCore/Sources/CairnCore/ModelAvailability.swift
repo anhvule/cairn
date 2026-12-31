@@ -74,7 +74,7 @@ public enum ModelAvailability: Equatable, Sendable, CaseIterable {
         case .mlxWeightsMissing:
             AvailabilityNotice(
                 title: "The open model isn't on this iPhone",
-                message: "To use AI features, add its weights or choose Apple Intelligence in Advanced. You can still capture and browse notes."
+                message: "To use AI features, download it or choose Apple Intelligence in Advanced. You can still capture and browse notes."
             )
         case .mlxNotEnoughMemory:
             AvailabilityNotice(
@@ -84,7 +84,7 @@ public enum ModelAvailability: Equatable, Sendable, CaseIterable {
         case .mlxLoadFailed:
             AvailabilityNotice(
                 title: "The open model couldn't be loaded",
-                message: "Its files may be damaged or incomplete. Copy them again and open Advanced to retry, or choose Apple Intelligence there. You can still capture and browse notes."
+                message: "Its files may be damaged. In Advanced, delete it and download it again, or choose Apple Intelligence. You can still capture and browse notes."
             )
         }
     }

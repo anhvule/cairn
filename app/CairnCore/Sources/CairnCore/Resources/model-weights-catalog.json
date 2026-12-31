@@ -3,18 +3,62 @@
     {
       "id": "qwen3-1.7b-4bit",
       "displayName": "Qwen3 1.7B (4-bit)",
-      "downloadBytes": 1015021568,
-      "estimatedMemoryBytes": 1100000000,
-      "assetPackID": null,
-      "downloadURL": null
+      "files": [
+        {
+          "name": "config.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/resolve/3b1b1768f8f8cf8351c712464f906e86c2b8269e/config.json",
+          "bytes": 937,
+          "sha256": "507a6701220524eb8b283425bf0856a9ae4f21f4052e563896ddd668994b1dc7"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/resolve/3b1b1768f8f8cf8351c712464f906e86c2b8269e/tokenizer_config.json",
+          "bytes": 9706,
+          "sha256": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+        },
+        {
+          "name": "tokenizer.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/resolve/3b1b1768f8f8cf8351c712464f906e86c2b8269e/tokenizer.json",
+          "bytes": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        {
+          "name": "model.safetensors",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit/resolve/3b1b1768f8f8cf8351c712464f906e86c2b8269e/model.safetensors",
+          "bytes": 968080210,
+          "sha256": "0e86d9677e519323849eac1bc272caae88567a481ff188c431f70be543d9995f"
+        }
+      ]
     },
     {
       "id": "qwen3-1.7b-8bit",
       "displayName": "Qwen3 1.7B (8-bit)",
-      "downloadBytes": 1915748352,
-      "estimatedMemoryBytes": 1900000000,
-      "assetPackID": null,
-      "downloadURL": null
+      "files": [
+        {
+          "name": "config.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/config.json",
+          "bytes": 937,
+          "sha256": "a1b1e21c63d5a1b9b6c6829138aeb3146256b6c4803a7064a6268f00f8b2526d"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/tokenizer_config.json",
+          "bytes": 9706,
+          "sha256": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+        },
+        {
+          "name": "tokenizer.json",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/tokenizer.json",
+          "bytes": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        {
+          "name": "model.safetensors",
+          "downloadURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-8bit/resolve/8c24f6782a91421513803ce527a27dcc560ab904/model.safetensors",
+          "bytes": 1828306541,
+          "sha256": "91362cba4bbb481560ef149af63d88f2a542071c4c63df919b6021afd9fdee7e"
+        }
+      ]
     }
   ]
 }

@@ -1,69 +1,48 @@
 import Foundation
 
-/// Metadata for an on-demand MLX weight pack ([#19](https://github.com/anhvule/cairn/issues/19)). Weight bytes are not in the app bundle.
+/// A model that can be downloaded for the MLX backend
+/// ([#19](https://github.com/anhvule/cairn/issues/19), decision 0019).
 public struct ModelWeightsOffering: Codable, Sendable, Identifiable, Hashable {
-    public var id: String
-    public var displayName: String
-    public var downloadBytes: UInt64
-    public var estimatedMemoryBytes: UInt64
-    public var assetPackID: String?
-    public var downloadURL: URL?
+    public struct File: Codable, Sendable, Hashable {
+        public let name: String
+        /// Pinned to one commit, so that it always gives the same bytes.
+        public let downloadURL: URL
+        public let bytes: UInt64
+        /// Lowercase hexadecimal.
+        public let sha256: String
 
-    enum CodingKeys: String, CodingKey {
-        case id, displayName, downloadBytes, estimatedMemoryBytes, assetPackID, downloadURL
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        displayName = try c.decode(String.self, forKey: .displayName)
-        downloadBytes = try c.decode(UInt64.self, forKey: .downloadBytes)
-        estimatedMemoryBytes = try c.decode(UInt64.self, forKey: .estimatedMemoryBytes)
-        assetPackID = try c.decodeIfPresent(String.self, forKey: .assetPackID)
-        if let string = try c.decodeIfPresent(String.self, forKey: .downloadURL) {
-            downloadURL = URL(string: string)
-        } else {
-            downloadURL = nil
+        public init(name: String, downloadURL: URL, bytes: UInt64, sha256: String) {
+            self.name = name
+            self.downloadURL = downloadURL
+            self.bytes = bytes
+            self.sha256 = sha256
         }
     }
 
-    public init(
-        id: String,
-        displayName: String,
-        downloadBytes: UInt64,
-        estimatedMemoryBytes: UInt64,
-        assetPackID: String? = nil,
-        downloadURL: URL? = nil
-    ) {
+    public let id: String
+    public let displayName: String
+    public let files: [File]
+
+    public init(id: String, displayName: String, files: [File]) {
         self.id = id
         self.displayName = displayName
-        self.downloadBytes = downloadBytes
-        self.estimatedMemoryBytes = estimatedMemoryBytes
-        self.assetPackID = assetPackID
-        self.downloadURL = downloadURL
+        self.files = files
     }
 
-    /// True when a managed asset pack ID or self-hosted archive URL is configured in the catalog.
-    public var hasDownloadSource: Bool {
-        assetPackID != nil || downloadURL != nil
+    public var downloadBytes: UInt64 { files.reduce(0) { $0 + $1.bytes } }
+
+    /// The weights, which are loaded whole, and the most Cairn needs beside
+    /// them. The same sum decides whether the model may be loaded.
+    public var estimatedMemoryBytes: UInt64 {
+        files.filter { $0.name.hasSuffix(".safetensors") }.reduce(0) { $0 + $1.bytes }
+            + ModelMemoryPolicy.loadHeadroomBytes
     }
 
-    public static let unpublishedArchiveMessage = "The weight archive is not published yet."
-}
-
-public struct ModelWeightsCatalog: Sendable {
-    public let offerings: [ModelWeightsOffering]
-
-    public static func load() throws -> ModelWeightsCatalog {
-        try load(bundle: .module)
-    }
-
-    static func load(bundle: Bundle) throws -> ModelWeightsCatalog {
-        guard let url = bundle.url(forResource: "model-weights-catalog", withExtension: "json") else {
-            throw ModelWeightsError.catalogMissing
-        }
-        struct File: Decodable { var offerings: [ModelWeightsOffering] }
-        let data = try Data(contentsOf: url)
-        return ModelWeightsCatalog(offerings: try JSONDecoder().decode(File.self, from: data).offerings)
-    }
+    /// The models in the app's catalog. It is part of the app, so a failure to
+    /// read it is a mistake in the build.
+    public static let catalog: [ModelWeightsOffering] = {
+        struct Catalog: Decodable { let offerings: [ModelWeightsOffering] }
+        let url = Bundle.module.url(forResource: "model-weights-catalog", withExtension: "json")!
+        return try! JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url)).offerings
+    }()
 }

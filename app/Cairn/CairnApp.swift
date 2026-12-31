@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct CairnApp: App {
     @State private var launch = Launch()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +25,12 @@ struct CairnApp: App {
                         description: Text(message)
                     )
                 }
+            }
+            .onChange(of: scenePhase, initial: true) {
+                // A model may have arrived while Cairn was away. It is installed
+                // here, whatever screen is open.
+                guard scenePhase == .active, case .ready = launch else { return }
+                Task { await ModelWeightsManager.live.resume() }
             }
             .onReceive(NotificationCenter.default.publisher(
                 for: UIApplication.didReceiveMemoryWarningNotification)

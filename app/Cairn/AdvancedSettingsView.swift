@@ -6,7 +6,7 @@ struct AdvancedSettingsView: View {
     @Bindable var engine: CairnEngine
     @State private var backend = LanguageModelBackend.stored
     @State private var embedder = EmbedderChoice.stored
-    @State private var weights = ModelWeightsManager.live
+    private let weights = ModelWeightsManager.live
 
     var body: some View {
         Form {
@@ -59,18 +59,24 @@ struct AdvancedSettingsView: View {
                 }
             }
             if backend == .mlx {
-                ModelWeightsView(manager: weights)
+                ModelWeightsView(manager: weights) { offering in
+                    weights.use(offering)
+                    use(.mlx)
+                } delete: { offering in
+                    // Stored and applied by the picker's `onChange`.
+                    if weights.delete(offering) { backend = .system }
+                }
+            }
+            if let freed = weights.lastFreedBytes {
+                FreedSpaceView(bytes: freed)
             }
         }
         .navigationTitle("Advanced")
         .onAppear {
-            weights.refreshInstalled()
             // Weights may have been copied here, or a failed load may work now.
             if backend == .mlx { use(.mlx) }
         }
-        .onChange(of: weights.installedIDs) {
-            if backend == .mlx { use(.mlx) }
-        }
+        .task { await weights.resume() }
     }
 
     private func use(_ backend: LanguageModelBackend) {

@@ -71,11 +71,11 @@ From the repo root, with the phone unlocked:
 ```sh
 TEST_RUNNER_CAIRN_EVALS=1 xcodebuild test -project app/Cairn.xcodeproj -scheme CairnEvals \
   -destination 'platform=iOS,id=<phone id>' DEVELOPMENT_TEAM=<team id> -allowProvisioningUpdates \
-  SWIFT_OPTIMIZATION_LEVEL=-O 'PRODUCT_BUNDLE_IDENTIFIER=dev.anhvule.$(TARGET_NAME).evals' \
+  SWIFT_OPTIMIZATION_LEVEL=-O CAIRN_ID_SUFFIX=.evals \
   -only-testing:CairnEvals/SpotlightComparisonTests
 ```
 
-The last setting installs a second app with an index of its own. Without it the run stops if Cairn has notes in Spotlight, because the tool would find the real ones. Read the `EVAL` lines: `answers` has the scores and times with the real model. The run removes its own items (`dev.cairn.evals`) at the end.
+`CAIRN_ID_SUFFIX` installs a second app with an index of its own. Without it the run stops if Cairn has notes in Spotlight, because the tool would find the real ones. Read the `EVAL` lines: `answers` has the scores and times with the real model. The run removes its own items (`dev.cairn.evals`) at the end.
 
 ## Consequences
 - **A phone run could change this.** Look again if Spotlight's search by meaning ranks as well as Cairn's there and the model writes good searches: it would remove most of the indexing code.

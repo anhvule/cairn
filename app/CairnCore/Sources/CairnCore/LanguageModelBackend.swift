@@ -67,7 +67,10 @@ public final class MLXLanguageModelLoader {
     private(set) var recordedFailure: ModelAvailability?
     /// Changes when files or settings may have, so views read the folder again.
     private var refreshes = 0
-    @ObservationIgnored private let root: URL
+    @ObservationIgnored let root: URL
+    /// Remembers the chosen folder's name.
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let selectionKey = "cairn.mlx-model-folder"
     @ObservationIgnored private let runsHere: Bool
     @ObservationIgnored private let evict: @Sendable () async -> Void
     /// The last `unload()`, which the next request waits for.
@@ -81,12 +84,19 @@ public final class MLXLanguageModelLoader {
     nonisolated static let runsOnThisDevice = true
     #endif
 
+    /// Without the other defaults, which would make the app link MLX itself.
+    public convenience init(root: URL, defaults: UserDefaults) {
+        self.init(root: root, defaults: defaults, runsHere: Self.runsOnThisDevice)
+    }
+
     init(
         root: URL = ModelWeightsStore.root,
+        defaults: UserDefaults = .standard,
         runsHere: Bool = MLXLanguageModelLoader.runsOnThisDevice,
         evict: @escaping @Sendable () async -> Void = { await MLXLanguageModel.evictAll() }
     ) {
         self.root = root
+        self.defaults = defaults
         self.runsHere = runsHere
         self.evict = evict
     }
@@ -94,7 +104,7 @@ public final class MLXLanguageModelLoader {
     /// The chosen folder, or the first one with a model in it, so weights copied
     /// from a Mac work without choosing.
     var directory: URL? {
-        if let name = UserDefaults.standard.string(forKey: ModelWeightsStore.selectionKey),
+        if let name = defaults.string(forKey: Self.selectionKey),
            ModelWeightsStore.holdsModel(root.appending(path: name)) {
             return root.appending(path: name)
         }
@@ -130,6 +140,12 @@ public final class MLXLanguageModelLoader {
             return ContextBudget(contextSize: MLXModel.contextSize) { $0.utf8.count }
         }
         return MLXModel.budget(directory: directory)
+    }
+
+    /// Chooses the folder to use, or with `nil` the first one with a model.
+    func select(_ name: String?) {
+        defaults.set(name, forKey: Self.selectionKey)
+        refresh()
     }
 
     /// Looks for weights again and allows another try after a failed load.
