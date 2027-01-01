@@ -466,6 +466,194 @@ struct ModelWeightsTests {
         #expect(try Data(contentsOf: models.appending(path: "large/model.safetensors")) == Self.mixed)
     }
 
+    @Test("A part that was added but not yet deleted isn't left in the model", arguments: [1_000, 3_500])
+    func leftoverPart(added: Int) async throws {
+        let (manager, _) = launch(FakeTransport(), offerings: [large], partBytes: 1_000)
+        try inbox.open("large")
+        let folder = inbox.folder(for: "large")
+        try Self.config.write(to: folder.appending(path: "config.json"))
+        try Self.mixed.prefix(added).write(to: folder.appending(path: "model.safetensors"))
+        for index in 0...3 where min((index + 1) * 1_000, 3_500) >= added {
+            try Self.mixed[(index * 1_000)..<min((index + 1) * 1_000, 3_500)]
+                .write(to: folder.appending(path: "model.safetensors.part\(index)"))
+        }
+        await manager.resume()
+        try await eventually { manager.state(of: large) == .installed }
+        let installed = models.appending(path: "large")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: installed.path).sorted()
+            == ["config.json", "model.safetensors"])
+        #expect(try Data(contentsOf: installed.appending(path: "model.safetensors")) == Self.mixed)
+    }
+
+    @Test("When iOS starts nothing in the background, the parts under way go on and the rest waits")
+    func notNow() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        transport.isRefusing = true
+        try transport.deliver("config.json", Self.config, of: "large")
+        // A part that broke is refused as well.
+        transport.fail("model.safetensors.part0", URLError(.networkConnectionLost), of: "large")
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(manager.problem(with: large) == nil)
+        #expect(transport.pending == ["large/model.safetensors.part1"], "not cancelled")
+        #expect(Set(inbox.queue(of: "large").map(\.name))
+            == ["model.safetensors.part0", "model.safetensors.part2", "model.safetensors.part3"])
+        try deliverPart(1, from: transport)
+        #expect(manager.state(of: large) == .downloading(received: 1_002))
+
+        transport.isRefusing = false
+        try await eventually { transport.pending.count == 3 }
+        for index in [0, 2, 3] { try deliverPart(index, from: transport) }
+        try await eventually { manager.state(of: large) == .installed }
+    }
+
+    /// Seen with Background App Refresh off, a few seconds after Cairn leaves the screen.
+    @Test("Parts that iOS cancels wait and go on, however often that happens")
+    func cancelledByiOS() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        try transport.deliver("config.json", Self.config, of: "large")
+        for _ in 0...ModelWeightsManager.maximumRetries {
+            transport.isRefusing = true
+            for name in transport.pending {
+                let file = try #require(WeightsInbox.parts(of: name)).file
+                transport.fail(file, URLError(.cancelled), of: "large")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(manager.problem(with: large) == nil)
+            #expect(inbox.queue(of: "large").count == 4)
+            transport.isRefusing = false
+            try await eventually { transport.pending.count == 3 }
+        }
+        while let name = transport.pending.sorted().first {
+            let file = try #require(WeightsInbox.parts(of: name)).file
+            try deliverPart(Int(String(file.last!))!, from: transport)
+        }
+        try await eventually { manager.state(of: large) == .installed }
+    }
+
+    @Test("Opening Cairn goes on with parts that iOS refused while it was closed")
+    func notNowWhileClosed() async throws {
+        let transport = FakeTransport()
+        launch(transport, offerings: [large], partBytes: 1_000).manager.download(large)
+        transport.onEvent = nil
+        try transport.deliver("config.json", Self.config, of: "large")
+        // What the extension does.
+        for part in try inbox.takeNext(of: "large", running: 2) { try inbox.putBack(part, of: "large") }
+        #expect(inbox.queue(of: "large").map(\.name) == ["model.safetensors.part2", "model.safetensors.part3"])
+        for index in 0...1 { try deliverPart(index, from: transport) }
+
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        await manager.resume()
+        #expect(transport.pending == ["large/model.safetensors.part2", "large/model.safetensors.part3"])
+    }
+
+    @Test("Parts that the extension received don't count as under way")
+    func receivedElsewhere() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        let report = transport.onEvent
+        transport.onEvent = nil
+        for index in 0...1 { try deliverPart(index, from: transport) }
+        transport.onEvent = report
+        // Late news of a part that is already here.
+        transport.onEvent?(.received(bytes: 900, model: "large", file: "model.safetensors.part0"))
+        try transport.deliver("config.json", Self.config, of: "large")
+        #expect(transport.pending == ["large/model.safetensors.part2", "large/model.safetensors.part3"])
+    }
+
+    /// Seen with Background App Refresh off: iOS can't start the extension and keeps the files.
+    @Test("Parts that iOS hasn't handed over are fetched last, and not at all once they arrive")
+    func handedOverWithTheNext() async throws {
+        let transport = FakeTransport()
+        launch(transport, offerings: [large], partBytes: 1_000).manager.download(large)
+        transport.onEvent = nil
+        transport.pending = []
+        transport.started = []
+
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        await manager.resume()
+        #expect(transport.started == [
+            "large/model.safetensors.part2", "large/model.safetensors.part3", "large/config.json",
+        ])
+        transport.started = []
+        // iOS hands the old ones over first.
+        for index in 0...2 { try deliverPart(index, from: transport) }
+        #expect(transport.started.filter { $0.hasSuffix("part1") }.isEmpty)
+        try deliverPart(3, from: transport)
+        try transport.deliver("config.json", Self.config, of: "large")
+        try await eventually { manager.state(of: large) == .installed }
+    }
+
+    @Test("A part that arrives a second time isn't left in the model, and its failure is no problem")
+    func fetchedTwice() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        try deliverPart(0, from: transport)
+        transport.fail("model.safetensors.part0", URLError(.notConnectedToInternet), of: "large")
+        #expect(manager.problem(with: large) == nil)
+        for index in 1...3 { try deliverPart(index, from: transport) }
+        try transport.deliver("config.json", Self.config, of: "large")
+        #expect(manager.state(of: large) == .checking)
+        try deliverPart(2, from: transport)
+        try await eventually { manager.state(of: large) == .installed }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: models.appending(path: "large").path).sorted()
+            == ["config.json", "model.safetensors"])
+    }
+
+    @Test("After a stop, the extension has nothing to go on with")
+    func stopEmptiesTheQueue() throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        let part = try #require(inbox.queue(of: "large").first)
+        transport.fail("model.safetensors.part0", URLError(.notConnectedToInternet), of: "large")
+        #expect(manager.problem(with: large) != nil)
+        try inbox.putBack(part, of: "large")
+        #expect(try inbox.takeNext(of: "large", running: 0).isEmpty)
+    }
+
+    @Test("A part that arrived after it was queued again isn't fetched again")
+    func queuedButHere() throws {
+        let transport = FakeTransport()
+        launch(transport, offerings: [large], partBytes: 1_000).manager.download(large)
+        let queue = inbox.queue(of: "large")
+        try deliverPart(2, from: transport)
+        try inbox.setQueue(queue, of: "large")
+        #expect(try inbox.takeNext(of: "large", running: 2).map(\.name) == ["model.safetensors.part3"])
+        #expect(inbox.queue(of: "large").isEmpty)
+    }
+
+    @Test("Two that take parts at the same time never get the same one")
+    func takingTogether() async throws {
+        let inbox = inbox
+        try inbox.open("large")
+        let all = (0..<300).map {
+            WeightsPart(name: "part\($0)", downloadURL: URL(string: "https://example.invalid/x")!, bytes: 1, offset: 0)
+        }
+        try inbox.setQueue(all, of: "large")
+        let taken = try await withThrowingTaskGroup(of: [String].self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    var names: [String] = []
+                    while case let next = try inbox.takeNext(of: "large", running: 2), !next.isEmpty {
+                        names += next.map(\.name)
+                    }
+                    return names
+                }
+            }
+            var all: [String] = []
+            for try await names in group { all += names }
+            return all
+        }
+        #expect(taken.count == 300)
+        #expect(Set(taken).count == 300)
+    }
+
     @Test("A second model waits to be chosen, and the choice survives a relaunch")
     func secondModel() async throws {
         let transport = FakeTransport()
@@ -545,8 +733,11 @@ private final class FakeTransport: ModelWeightsTransport {
     var started: [String] = []
     var ranges: [String: String] = [:]
     var pending: Set<String> = []
+    /// As in Low Power Mode, with Cairn in the background.
+    var isRefusing = false
 
     func start(_ file: ModelWeightsOffering.Part, of model: String) throws {
+        if isRefusing { throw ModelWeightsNotNow() }
         let name = WeightsInbox.identifier(model: model, file: file.name)
         started.append(name)
         ranges[name] = file.request.value(forHTTPHeaderField: "Range")

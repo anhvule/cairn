@@ -46,6 +46,8 @@ public final class ModelWeightsManager {
     /// How often each part has failed. One broken connection can fail several.
     @ObservationIgnored private var failures: [ModelWeightsOffering.ID: [String: Int]] = [:]
     @ObservationIgnored private var installing: [ModelWeightsOffering.ID: Task<Void, Never>] = [:]
+    /// Downloads for which iOS starts nothing at the moment.
+    @ObservationIgnored private var waiting: Set<ModelWeightsOffering.ID> = []
     @ObservationIgnored private var isResuming = false
 
     /// Left free for the rest of the phone, notes included.
@@ -133,7 +135,9 @@ public final class ModelWeightsManager {
     /// does this.
     private func startNext(of offering: ModelWeightsOffering) {
         guard let inbox else { return }
+        // Not a part that has arrived: the extension may have taken it, unseen from here.
         let busy = underWay[offering.id, default: []].union(retrying[offering.id] ?? [])
+            .intersection(missingParts(of: offering, in: inbox).map(\.name))
         do {
             for part in try inbox.takeNext(of: offering.id, running: busy.count) {
                 guard start(part, of: offering) else { return }
@@ -145,12 +149,28 @@ public final class ModelWeightsManager {
 
     private func start(_ part: ModelWeightsOffering.Part, of offering: ModelWeightsOffering) -> Bool {
         do {
-            try transport.start(part, of: offering.id)
-            underWay[offering.id, default: []].insert(part.name)
+            do {
+                try transport.start(part, of: offering.id)
+                underWay[offering.id, default: []].insert(part.name)
+            } catch is ModelWeightsNotNow {
+                try inbox?.putBack(part, of: offering.id)
+                startLater(offering)
+            }
             return true
         } catch {
             stop(offering, because: error)
             return false
+        }
+    }
+
+    /// Asks again every few seconds for as long as Cairn runs. iOS suspends it soon
+    /// in the background, so most often this goes on when Cairn is opened.
+    private func startLater(_ offering: ModelWeightsOffering) {
+        guard waiting.insert(offering.id).inserted else { return }
+        Task {
+            try? await Task.sleep(for: retryDelay)
+            waiting.remove(offering.id)
+            if wanted(offering.id) != nil { startNext(of: offering) }
         }
     }
 
@@ -202,7 +222,13 @@ public final class ModelWeightsManager {
             } else {
                 do {
                     let busy = running.union(retrying[id] ?? [])
-                    try inbox.setQueue(missing.filter { !busy.contains($0.name) }, of: id)
+                    let idle = missing.filter { !busy.contains($0.name) }
+                    // Parts that were started and aren't here come last. iOS may have
+                    // finished them and hands them over with the next part that
+                    // arrives, as when it couldn't start the extension.
+                    let queued = Set(inbox.queue(of: id).map(\.name))
+                    try inbox.setQueue(
+                        idle.filter { queued.contains($0.name) } + idle.filter { !queued.contains($0.name) }, of: id)
                     startNext(of: offering)
                 } catch {
                     stop(offering, because: error)
@@ -221,22 +247,37 @@ public final class ModelWeightsManager {
         case .finished(let model, let file):
             guard let offering = wanted(model), let inbox else { return }
             underWay[model]?.remove(file)
-            if missingParts(of: offering, in: inbox).isEmpty {
-                install(offering, from: inbox)
-            } else {
-                publishProgress(of: offering)
-                startNext(of: offering)
-            }
+            goOn(with: offering, in: inbox)
         case .failed(let error, let model, let file):
-            guard let offering = wanted(model) else { return }
+            guard let offering = wanted(model), let inbox else { return }
             underWay[model]?.remove(file)
-            retry(file, of: offering, after: error)
+            if missingParts(of: offering, in: inbox).contains(where: { $0.name == file }) {
+                retry(file, of: offering, after: error)
+            } else {
+                // It was fetched twice, and the other one is here.
+                goOn(with: offering, in: inbox)
+            }
+        }
+    }
+
+    private func goOn(with offering: ModelWeightsOffering, in inbox: WeightsInbox) {
+        if missingParts(of: offering, in: inbox).isEmpty {
+            install(offering, from: inbox)
+        } else {
+            publishProgress(of: offering)
+            startNext(of: offering)
         }
     }
 
     /// Tries a part again whose connection broke, while the others go on.
     private func retry(_ name: String, of offering: ModelWeightsOffering, after error: any Error) {
         let id = offering.id
+        if (error as? URLError)?.code == .cancelled {
+            // By iOS: the transport doesn't report what Cairn cancels. iOS does this
+            // when Cairn leaves the screen and may do nothing in the background.
+            waitToStart(name, of: offering)
+            return
+        }
         let count = (failures[id]?[name] ?? 0) + 1
         failures[id, default: [:]][name] = count
         guard count <= Self.maximumRetries, Self.isBrokenConnection(error) else {
@@ -253,6 +294,18 @@ public final class ModelWeightsManager {
                   let part = missingParts(of: offering, in: inbox).first(where: { $0.name == name })
             else { return }
             _ = start(part, of: offering)
+        }
+    }
+
+    private func waitToStart(_ name: String, of offering: ModelWeightsOffering) {
+        guard let inbox, let part = missingParts(of: offering, in: inbox).first(where: { $0.name == name }) else { return }
+        received[offering.id]?[name] = nil
+        publishProgress(of: offering)
+        do {
+            try inbox.putBack(part, of: offering.id)
+            startLater(offering)
+        } catch {
+            stop(offering, because: error)
         }
     }
 
@@ -292,6 +345,8 @@ public final class ModelWeightsManager {
 
     /// Ends a download that can't go on. Finished parts stay for the next try.
     private func stop(_ offering: ModelWeightsOffering, because error: (any Error)?) {
+        // First, so that the extension doesn't go on with it.
+        inbox?.removeQueue(of: offering.id)
         problems[offering.id] = stopMessage(for: offering, error)
         states[offering.id] = .absent
         received[offering.id] = nil
@@ -337,6 +392,8 @@ public final class ModelWeightsManager {
             defer { installing[offering.id] = nil }
             let folder = inbox.folder(for: offering.id)
             do {
+                // A part that is being fetched a second time.
+                await transport.cancel(offering.id)
                 try await ModelWeightsStore.join(offering.files, partBytes: partBytes, in: folder)
                 let isGenuine = try await ModelWeightsStore.matches(offering.files, in: folder)
                 // Cancelled meanwhile.
@@ -347,7 +404,7 @@ public final class ModelWeightsManager {
                     problems[offering.id] = "The files that arrived aren't the expected ones, so they were deleted. Try again."
                     return
                 }
-                inbox.removeQueue(of: offering.id)
+                try ModelWeightsStore.keepOnly(offering.files, in: folder)
                 try ModelWeightsStore.install(folder, as: offering.id, in: loader.root)
                 // Also allows another try after files that couldn't be loaded.
                 loader.refresh()

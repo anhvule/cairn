@@ -35,8 +35,17 @@ struct WeightsDownloader: BADownloaderExtension {
             let running = try manager.fetchCurrentDownloads().compactMap { WeightsInbox.parts(of: $0.identifier) }
                 .filter { $0.model == model && $0.file != name }
             for part in try inbox.takeNext(of: model, running: running.count) {
-                try manager.scheduleDownload(part.download(of: model))
-                log.notice("\(part.name, privacy: .public) started")
+                do {
+                    try manager.scheduleDownload(part.download(of: model))
+                    log.notice("\(part.name, privacy: .public) started")
+                } catch let error as NSError
+                    where error.domain == BAErrorDomain && error.code == BAErrorCode.downloadAlreadyScheduled.rawValue {
+                    // Cairn was opened meanwhile and has started it.
+                } catch {
+                    // As in Low Power Mode. The next part to arrive tries it again, or Cairn when opened.
+                    log.error("\(part.name, privacy: .public) not started: \(error, privacy: .public)")
+                    try inbox.putBack(part, of: model)
+                }
             }
         } catch {
             log.error("Nothing started after \(name, privacy: .public): \(error, privacy: .public)")
