@@ -23,6 +23,9 @@ struct ScriptedModel: LanguageModel {
         case guess(String)
         /// Throws context overflow once, then answers.
         case overflowThenText(String)
+        /// Calls this tool with arguments (JSON) made from the prompt, then
+        /// answers with whatever the tool returned.
+        case call(tool: String, arguments: @Sendable (String) -> String)
         /// One string per session request, in order.
         case sequentialText([String])
     }
@@ -36,6 +39,12 @@ struct ScriptedModel: LanguageModel {
     /// Answers Enrichment's requests, which `reply` doesn't: its structured
     /// request and the plain part summaries of a long note.
     let enrichment: (@Sendable (Request) async throws -> String)?
+    /// The Enrichment sent when there is no `enrichment`.
+    var plainEnrichment = enrichmentJSON()
+
+    /// Sent after a `.text` reply, as a real model reports its token counts.
+    /// `nil` leaves the framework with only the fragments it saw.
+    var usage: (inputTokens: Int, reasoningTokens: Int)?
 
     struct Request: Sendable {
         let prompt: String
@@ -74,7 +83,7 @@ struct ScriptedModel: LanguageModel {
             if model.enrichment != nil || isStructured {
                 let text = try await model.enrichment?(
                     Request(prompt: Self.lastPrompt(in: request), isStructured: isStructured)
-                ) ?? enrichmentJSON()
+                ) ?? model.plainEnrichment
                 await channel.send(.response(action: .appendText(text, tokenCount: 1)))
                 return
             }
@@ -84,6 +93,13 @@ struct ScriptedModel: LanguageModel {
                     await model.beforeFragment()
                     try Task.checkCancellation()
                     await channel.send(.response(action: .appendText(fragment, tokenCount: 1)))
+                }
+                if let usage = model.usage {
+                    await channel.send(.response(action: .updateUsage(
+                        input: .init(totalTokenCount: usage.inputTokens, cachedTokenCount: 0),
+                        output: .init(
+                            totalTokenCount: fragments.count + usage.reasoningTokens,
+                            reasoningTokenCount: usage.reasoningTokens))))
                 }
             case .failure(let error):
                 throw error
@@ -106,6 +122,14 @@ struct ScriptedModel: LanguageModel {
                     await channel.send(.toolCalls(action: .toolCall(
                         id: "call-1", name: "lookUpNotes",
                         action: .appendArguments(arguments, tokenCount: 1))))
+                }
+            case .call(let tool, let arguments):
+                if let output = Self.toolOutput(in: request) {
+                    await channel.send(.response(action: .appendText("From the tool: \(output)", tokenCount: 1)))
+                } else {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-1", name: tool,
+                        action: .appendArguments(arguments(Self.lastPrompt(in: request)), tokenCount: 1))))
                 }
             case .overflowThenText(let text):
                 if model.overflowAttempts.bump() == 1 {
@@ -197,5 +221,35 @@ func enrichmentJSON(title: String = "A title", tags: [String] = [], summary: Str
 extension ContextBudget {
     static func words(_ contextSize: Int) -> ContextBudget {
         ContextBudget(contextSize: contextSize) { $0.split(whereSeparator: \.isWhitespace).count }
+    }
+}
+
+enum Failure: Sendable {
+    case rateLimited, timeout, concurrentRequests, contextOverflow, guardrail, refusal, unsupportedLanguage, assetsGone, unknown
+
+    var error: any Error {
+        switch self {
+        case .rateLimited:
+            LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "scripted"))
+        case .timeout:
+            LanguageModelError.timeout(.init(debugDescription: "scripted"))
+        case .concurrentRequests:
+            LanguageModelSession.Error.concurrentRequests
+        case .contextOverflow:
+            LanguageModelError.contextSizeExceeded(
+                .init(contextSize: 4096, tokenCount: 5000, debugDescription: "scripted"))
+        case .guardrail:
+            LanguageModelError.guardrailViolation(.init(debugDescription: "scripted"))
+        case .refusal:
+            LanguageModelError.refusal(
+                .init(explanation: "scripted", debugDescription: "scripted"))
+        case .unsupportedLanguage:
+            LanguageModelError.unsupportedLanguageOrLocale(
+                .init(languageCode: "tlh", debugDescription: "scripted"))
+        case .assetsGone:
+            SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "scripted"))
+        case .unknown:
+            URLError(.unknown)
+        }
     }
 }

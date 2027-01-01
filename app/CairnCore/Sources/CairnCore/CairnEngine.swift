@@ -18,10 +18,14 @@ public final class CairnEngine {
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let contextBudget: ContextBudget
-    @ObservationIgnored private let model: any LanguageModel
-    @ObservationIgnored private let currentAvailability: @MainActor () -> ModelAvailability
-    @ObservationIgnored private let enricher: Enricher
+    @ObservationIgnored private var contextBudget: ContextBudget
+    @ObservationIgnored private var model: any LanguageModel
+    /// Make the two above again. The open model can only be made once its
+    /// weights are there, which may be after the engine was.
+    @ObservationIgnored private var makeModel: @MainActor () -> any LanguageModel
+    @ObservationIgnored private var makeContextBudget: @MainActor () -> ContextBudget
+    @ObservationIgnored private var currentAvailability: @MainActor () -> ModelAvailability
+    @ObservationIgnored private var enricher: Enricher
     @ObservationIgnored private let retryDelay: Duration
     /// The one task working through pending notes, if any.
     @ObservationIgnored private var enrichmentRun: Task<Void, Never>?
@@ -46,6 +50,7 @@ public final class CairnEngine {
 
     @ObservationIgnored private var searchIndex: SearchIndex
     @ObservationIgnored private let embedderFactory: () -> (any Embedder)?
+    @ObservationIgnored private let spotlight: SpotlightIndex?
 
     /// Ask retrieval experiment: Cairn's index (default) or Spotlight search tool.
     public var askRetrievalBackend: AskRetrievalBackend = .cairnIndex
@@ -71,29 +76,39 @@ public final class CairnEngine {
     ///   - storage: where notes are kept. The app uses `.onDisk`.
     ///   - now: the clock used to timestamp captured notes.
     ///   - calendar: decides what "today" or "last week" mean in a question.
-    ///   - model: the language model behind the AI features.
+    ///   - model: the language model behind the AI features. Evaluated again
+    ///     each time `availability` turns to `.available`.
     ///   - availability: reports whether that model can be used.
-    ///   - contextBudget: how much fits in one request to that model.
+    ///   - contextBudget: how much fits in one request to that model. Evaluated
+    ///     again together with `model`.
     ///   - retryDelay: how long to wait before retrying notes a busy model left pending.
     ///   - transcribe: turns a voice note's audio into text. The app uses the
     ///     on-device transcriber.
-    ///   - embedder: builds the semantic search embedder, if any. Tests inject a fake.
+    ///   - embedder: builds the chosen semantic search embedder, or nil when it
+    ///     can't be used. Called again when the choice changes. Tests inject a fake.
     ///   - recognize: reads text from a photo note's image. The app uses Vision.
+    ///   - spotlight: where notes are also indexed. When nil, only `.onDisk` notes
+    ///     are, so that a test's notes don't end up in the device's Spotlight.
     public init(
         storage: Storage = .onDisk,
         now: @escaping () -> Date = Date.init,
         calendar: Calendar = .autoupdatingCurrent,
-        model: any LanguageModel = SystemLanguageModel.default,
+        model: @autoclosure @escaping @MainActor () -> any LanguageModel = SystemLanguageModel.default,
         availability: @escaping @MainActor () -> ModelAvailability = { .system },
-        contextBudget: ContextBudget = .system,
+        contextBudget: @autoclosure @escaping @MainActor () -> ContextBudget = .system,
         retryDelay: Duration = .seconds(30),
         transcribe: @escaping Transcriber = Transcription.onDevice,
         embedder: @escaping () -> (any Embedder)? = { EmbedderChoice.makeEmbedder() },
-        recognize: @escaping Recognizer = OCR.onDevice
+        recognize: @escaping Recognizer = OCR.onDevice,
+        spotlight: SpotlightIndex? = nil
     ) throws {
         self.transcribe = transcribe
         embedderFactory = embedder
         self.recognize = recognize
+        makeModel = model
+        makeContextBudget = contextBudget
+        let model = model()
+        let contextBudget = contextBudget()
         self.model = model
         self.calendar = calendar
         self.contextBudget = contextBudget
@@ -101,6 +116,7 @@ public final class CairnEngine {
         self.enricher = Enricher(model: model, budget: contextBudget)
         self.retryDelay = retryDelay
         self.availability = availability()
+        var spotlight = spotlight
         let schema = Schema(versionedSchema: SchemaV4.self)
         let configuration: ModelConfiguration
         switch storage {
@@ -114,11 +130,13 @@ public final class CairnEngine {
             audioDirectory = Self.audioDirectory(beside: Self.defaultStoreURL)
             imageDirectory = Self.imageDirectory(beside: Self.defaultStoreURL)
             configuration = try Self.fileConfiguration(schema: schema, url: Self.defaultStoreURL)
+            spotlight = spotlight ?? SpotlightIndex()
         case .file(let url):
             audioDirectory = Self.audioDirectory(beside: url)
             imageDirectory = Self.imageDirectory(beside: url)
             configuration = try Self.fileConfiguration(schema: schema, url: url)
         }
+        self.spotlight = spotlight
         container = try ModelContainer(
             for: schema,
             migrationPlan: CairnMigrationPlan.self,
@@ -126,12 +144,11 @@ public final class CairnEngine {
         )
         context = ModelContext(container)
         context.autosaveEnabled = false
-        let embedder = embedder() ?? FakeEmbedder()
-        searchIndex = try SearchIndex(context: context, embedder: embedder)
+        searchIndex = try SearchIndex(context: context, embedder: embedder())
         self.now = now
         try reloadNotes()
         searchIndex.scheduleIndex(notes: notes)
-        reindexSpotlight()
+        spotlight?.rebuild { [weak self] in self?.notes ?? [] }
         scheduleTranscription()
         scheduleRecognition()
         scheduleEnrichment()
@@ -150,7 +167,7 @@ public final class CairnEngine {
 
         let note = try insert(NoteRecord(id: UUID(), text: trimmed, createdAt: now()))
         searchIndex.scheduleIndex(notes: [note])
-        SpotlightIndex.index(note: note)
+        spotlight?.index([note])
         scheduleEnrichment()
         return note
     }
@@ -221,7 +238,7 @@ public final class CairnEngine {
             try? FileManager.default.removeItem(at: image)
         }
         searchIndex.remove(noteID: id)
-        SpotlightIndex.remove(noteID: id)
+        spotlight?.remove(id)
         var descriptor = FetchDescriptor<NoteRecord>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         guard let record = try context.fetch(descriptor).first else { return }
@@ -317,7 +334,6 @@ public final class CairnEngine {
         }
         attempts[id] = nil
         if let updated = notes.first(where: { $0.id == id }) {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
@@ -371,7 +387,6 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
@@ -416,18 +431,12 @@ public final class CairnEngine {
             return false
         }
         if let updated = notes.first(where: { $0.id == note.id }), !updated.text.isEmpty {
-            SpotlightIndex.index(note: updated)
             searchIndex.scheduleIndex(notes: [updated])
         }
         scheduleEnrichment()
         return true
     }
 
-    private func reindexSpotlight() {
-        for note in notes where !note.text.isEmpty {
-            SpotlightIndex.index(note: note)
-        }
-    }
     // MARK: - Search
 
     /// Waits until every note that can be indexed has been.
@@ -438,14 +447,50 @@ public final class CairnEngine {
     /// Switches the semantic embedder and rebuilds the index ([#17](https://github.com/anhvule/cairn/issues/17)).
     public func setEmbedderChoice(_ choice: EmbedderChoice) {
         EmbedderChoice.stored = choice
-        let embedder = EmbedderChoice.makeEmbedder() ?? FakeEmbedder(id: choice.rawValue, version: "missing")
-        searchIndex.replaceEmbedder(embedder, notes: notes)
+        searchIndex.replaceEmbedder(embedderFactory(), notes: notes)
     }
 
     /// Ranks notes that match `query`, with the best passage in each.
     public func search(_ query: String, limit: Int = 20) async throws -> [SearchResult] {
-        let semantic = embedderFactory() != nil
-        return try await searchIndex.search(query, notes: notes, limit: limit, semanticAllowed: semantic)
+        try await searchIndex.search(query, notes: notes, limit: limit)
+    }
+
+    /// Switches Ask and Enrichment to the chosen backend and remembers it. Also
+    /// call it when the open model's weights have changed.
+    public func setLanguageModelBackend(_ backend: LanguageModelBackend) {
+        LanguageModelBackend.stored = backend
+        MLXLanguageModelLoader.shared.refresh()
+        if backend != .mlx {
+            MLXLanguageModelLoader.shared.unload()
+        }
+        setLanguageModel(
+            LanguageModelBackend.makeModel(backend),
+            availability: { .current(for: backend) },
+            contextBudget: LanguageModelBackend.contextBudget(for: backend))
+    }
+
+    /// Switches the model. An answer or note already in progress finishes on the
+    /// old one, and notes still pending go to the new one.
+    func setLanguageModel(
+        _ model: @autoclosure @escaping @MainActor () -> any LanguageModel,
+        availability: @escaping @MainActor () -> ModelAvailability,
+        contextBudget: @autoclosure @escaping @MainActor () -> ContextBudget
+    ) {
+        makeModel = model
+        makeContextBudget = contextBudget
+        currentAvailability = availability
+        remakeModel()
+        // Errors from the old model say nothing about the new one.
+        attempts = [:]
+        retryAt = nil
+        refreshAvailability()
+        scheduleEnrichment()
+    }
+
+    private func remakeModel() {
+        model = makeModel()
+        contextBudget = makeContextBudget()
+        enricher = Enricher(model: model, budget: contextBudget)
     }
 
     /// Reads the model's availability again.
@@ -454,6 +499,7 @@ public final class CairnEngine {
         // Assigning an equal value would still redraw every observer.
         if latest != availability {
             availability = latest
+            if latest == .available { remakeModel() }
             // Notes captured while AI was off catch up now.
             retryAt = nil
             scheduleEnrichment()
@@ -625,7 +671,9 @@ public final class CairnEngine {
             throw error
         }
         if let index = notes.firstIndex(where: { $0.id == id }) {
+            let old = notes[index]
             notes[index] = Note(record, audioDirectory: audioDirectory, imageDirectory: imageDirectory)
+            spotlight?.update(from: old, to: notes[index])
         }
     }
 
@@ -668,6 +716,8 @@ public final class CairnEngine {
         }
         let date = now()
         let today = DateRange(calendar: calendar, now: date).written(date)
+        // Taken together: a switch while this waits must not mix two models.
+        let model = model
         let budget = contextBudget
         let allTags = tags
         let noteSnapshot = notes
@@ -678,6 +728,7 @@ public final class CairnEngine {
                         for try await answer in spotlightAnswerStream(
                             to: question,
                             conversation: conversation.value,
+                            notes: noteSnapshot,
                             today: today,
                             using: model,
                             recordTurn: { turn in conversation.value.append(turn) }

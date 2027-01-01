@@ -17,15 +17,6 @@ struct AskBackend: Sendable {
             budget: .system,
             embedder: { NLEmbedder() })
     }
-
-    /// Scripted replies stand in for MLX on simulators ([#16](https://github.com/anhvule/cairn/issues/16)).
-    static var mlxScripted: AskBackend {
-        AskBackend(
-            name: "mlx",
-            model: ScriptedModel(.lookUpTogether([])),
-            budget: .system,
-            embedder: { NLEmbedder() })
-    }
 }
 
 struct AskOutcome: Codable, Sendable {
@@ -143,9 +134,9 @@ struct AskEvaluation: Evaluation {
                 continue
             }
             let lost = AskScore.values(outcome, for: sample).filter { $0.1 < 1 }
-            guard !lost.isEmpty else { continue }
             let scores = lost.map { "\($0.0.name) \(String(format: "%.2f", $0.1))" }.joined(separator: ", ")
-            lines.append("case \(sample.input.name): \(scores) | \(outcome.answer)")
+            let failure = outcome.failure.map { " failure=\($0)" } ?? ""
+            lines.append("case \(sample.input.name): \(lost.isEmpty ? "full marks" : scores) | \(outcome.answer)\(failure)")
         }
         return lines.map { "EVAL " + $0 }.joined(separator: "\n")
     }

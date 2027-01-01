@@ -1,0 +1,31 @@
+# Enrichment eval, MLX qwen3-1.7b-4bit (float32 copy), iPhone 18 Pro SIMULATOR on MacBookPro18,1, Mac CPU, patched MLX
+# iOS 27.3 (24C64), macOS 26.7.1, Release, 2026-12-31. Run in four parts with TEST_RUNNER_CAIRN_EVAL_CASES, two at a time:
+# cases 1-5 and 11-15 at 17:14-17:37 (load average 290 at the start, 7 at the end), 6-10 and 16-20 at 17:36-17:57 (7, then 5)
+EVAL scored infra-spend 364 s TitleWords=0.5 TitleLength=1.0 TagRecall=0.5 TagPrecision=0.5 Produced=1.0 | Infrastructure Overhead | ["overspending", "staging cluster"]
+EVAL scored groceries 310 s TitleWords=0.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.0 NoStrayTag=0.0 Produced=1.0 | Diet and Personal Care Items | ["budget", "personal care", "diet"]
+EVAL scored dentist 219 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.0 NoStrayTag=0.0 Produced=1.0 | Dentist Appointment Adjustment and Insurance Card Request | ["budget", "infra"]
+EVAL scored bike-repair 221 s TitleWords=0.5 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.3333333333333333 NoStrayTag=1.0 Produced=1.0 | Rear Brake and Chain Issues | ["bike maintenance", "squealing", "chain skips"]
+EVAL scored ios-interview 209 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | iOS Role Interview Feedback | ["hiring", "infra"]
+EVAL scored offsite 372 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Offsite Planning and Hiking in Da Lat | ["company offsite", "budget"]
+EVAL scored pho-recipe 212 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.0 NoStrayTag=0.0 Produced=1.0 | Pho Broth Preparation | ["groceries", "health"]
+EVAL scored book-quote 202 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=1.0 Produced=1.0 | The Power of Habit Formation | ["habit formation", "goal setting"]
+EVAL scored passport 190 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.5 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Passport Renewal Reminder | ["travel", "budget"]
+EVAL scored release-bug 208 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=1.0 NoStrayTag=1.0 TagReuse=1.0 Produced=1.0 | Crashing on Launch During Migration | ["release", "crashing"]
+EVAL scored gym 379 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Squats and Sleep | ["health", "work"]
+EVAL scored rent 314 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.5 NoStrayTag=0.0 Produced=1.0 | Rent Increase and Comparison | ["budget", "travel"]
+EVAL scored design-review 207 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Design Review and Mockup Redo | ["design", "release"]
+EVAL scored gift 215 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.5 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Gift Ideas for Dad's 60th Birthday | ["family", "infra"]
+EVAL scored garden 215 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.0 NoStrayTag=0.0 Produced=1.0 | Tomato Leaf Yellowing and Overwatering Solution | ["groceries", "health", "budget"]
+EVAL scored one-on-one 349 s TitleWords=0.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Agreed on Review Targets | ["management", "hiring"]
+EVAL scored app-idea 222 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=1.0 Produced=1.0 | App Idea: Restaurant Menu Explanation in Offline Mode | ["app idea", "offline mode", "restaurant menu"]
+EVAL scored vi-meeting 208 s TitleWords=1.0 TitleLength=1.0 TagRecall=0.0 TagPrecision=0.5 NoStrayTag=0.0 Produced=1.0 | Kế hoạch demo cho khách hàng | ["budget", "recipes"]
+EVAL scored vi-shopping 205 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=1.0 NoStrayTag=1.0 Produced=1.0 | Mua quà Trung thu | ["mua sắm", "trung thu"]
+EVAL scored budget-review 205 s TitleWords=1.0 TitleLength=1.0 TagRecall=1.0 TagPrecision=0.5 NoStrayTag=0.0 TagReuse=1.0 Produced=1.0 | Budget Adjustments | ["budget", "infra"]
+# All 20 cases, averaged from the lines above over the cases each score applies to
+# mean TitleWords 0.850 over 20 cases
+# mean TitleLength 1.000 over 20 cases
+# mean TagRecall 0.625 over 20 cases
+# mean TagPrecision 0.492 over 20 cases
+# mean Produced 1.000 over 20 cases
+# mean NoStrayTag 0.176 over 17 cases
+# mean TagReuse 1.000 over 9 cases

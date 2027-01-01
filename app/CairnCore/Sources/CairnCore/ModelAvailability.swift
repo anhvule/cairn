@@ -11,6 +11,14 @@ public enum ModelAvailability: Equatable, Sendable, CaseIterable {
     case modelNotReady
     /// A reason this version of Cairn doesn't know about.
     case unavailable
+    /// MLX is chosen, and this is a simulator, which can't run it.
+    case mlxNeedsDevice
+    /// MLX is chosen, and there are no weights on this iPhone.
+    case mlxWeightsMissing
+    /// The MLX model would take more memory than the app may use.
+    case mlxNotEnoughMemory
+    /// The MLX weights are there but couldn't be loaded.
+    case mlxLoadFailed
 
     /// The system model's current availability.
     public static var system: ModelAvailability {
@@ -57,6 +65,26 @@ public enum ModelAvailability: Equatable, Sendable, CaseIterable {
             AvailabilityNotice(
                 title: "AI features aren't available right now",
                 message: "The on-device model can't be used at the moment. You can still capture and browse notes."
+            )
+        case .mlxNeedsDevice:
+            AvailabilityNotice(
+                title: "The open model needs a real iPhone",
+                message: "MLX can't run in the simulator. To use AI features here, choose Apple Intelligence in Advanced. You can still capture and browse notes."
+            )
+        case .mlxWeightsMissing:
+            AvailabilityNotice(
+                title: "The open model isn't on this iPhone",
+                message: "To use AI features, download it or choose Apple Intelligence in Advanced. You can still capture and browse notes."
+            )
+        case .mlxNotEnoughMemory:
+            AvailabilityNotice(
+                title: "Not enough memory for the open model",
+                message: "Close other apps and open Advanced to try again, or choose Apple Intelligence there. You can still capture and browse notes."
+            )
+        case .mlxLoadFailed:
+            AvailabilityNotice(
+                title: "The open model couldn't be loaded",
+                message: "Its files may be damaged. In Advanced, delete it and download it again, or choose Apple Intelligence. You can still capture and browse notes."
             )
         }
     }

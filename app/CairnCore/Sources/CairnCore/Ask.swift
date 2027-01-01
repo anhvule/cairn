@@ -20,12 +20,21 @@ public struct Answer: Hashable, Sendable {
         self.notes = notes
         self.omittedCount = omittedCount
     }
+
+    /// `text` for VoiceOver: without the `[note-id: …]` markers the model writes,
+    /// which would be read out one character at a time.
+    public var spokenText: String {
+        text.replacing(/\s*\[note-id:[^\]]*\]/, with: "")
+    }
 }
 
 extension SummaryError {
     /// What to tell someone whose question failed this way.
     public var askMessage: String {
         switch self {
+        case .unavailable(.mlxNeedsDevice), .unavailable(.mlxWeightsMissing),
+             .unavailable(.mlxNotEnoughMemory), .unavailable(.mlxLoadFailed):
+            "The open model can't run. Open Advanced to see why."
         case .unavailable: "The on-device model isn't ready yet. Try again in a moment."
         case .busy: "The model is busy. Try again in a moment."
         case .tooLong: "That question needs more than the model can read at once. Try a narrower one."
@@ -122,6 +131,8 @@ private func streamAnswer(
     let history = conversation.promptSection
     let prompt = [history, "Question: \(question)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     do {
+        let signpost = ModelSignpost.begin("Ask")
+        defer { ModelSignpost.end("Ask", id: signpost) }
         let session = LanguageModelSession(
             model: model,
             tools: [NoteOCRTool(notes: allNotes, recognize: recognize)],

@@ -18,7 +18,9 @@ struct NoteListView: View {
     @State private var isImporting = false
     @State private var tag: String?
     @State private var path = NavigationPath()
-    @State private var ask = AskSession()
+    @State private var ask = AskSession {
+        AccessibilityNotification.Announcement($0).post()
+    }
     @State private var searchQuery = ""
     @State private var searchResults: [SearchResult] = []
     @State private var searchTask: Task<Void, Never>?
@@ -55,7 +57,7 @@ struct NoteListView: View {
                     if let captureError {
                         Text(captureError)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.readableError)
                     }
                 }
                 if let notice = engine.availability.notice {
@@ -64,10 +66,10 @@ struct NoteListView: View {
                     }
                 }
                 if isSearching {
-                    Section("Search") {
+                    Section(readable: "Search") {
                         if searchResults.isEmpty {
                             Text("No matching notes.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.readableSecondary)
                         } else {
                             ForEach(searchResults) { hit in
                                 NavigationLink(value: hit.note) {
@@ -110,7 +112,7 @@ struct NoteListView: View {
                 AdvancedSettingsView(engine: engine)
             }
             .navigationDestination(for: BenchmarkRoute.self) { _ in
-                BenchmarkView(engine: engine)
+                BenchmarkView()
             }
             .navigationDestination(for: PrivacyRoute.self) { _ in
                 PrivacyView()
@@ -133,6 +135,7 @@ struct NoteListView: View {
                         Label("Privacy", systemImage: "hand.raised")
                     }
                     .accessibilityLabel("Privacy, what runs on your device")
+                    .accessibilityIdentifier("privacy-tab")
                     NavigationLink(value: AdvancedRoute()) {
                         Label("Advanced", systemImage: "gearshape")
                     }
@@ -149,12 +152,12 @@ struct NoteListView: View {
                     .accessibilityLabel("Scan document")
                     .accessibilityIdentifier("scan-button")
                     PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Photo", systemImage: "photo")
+                        Label("Add photo note", systemImage: "photo")
                     }
                     .accessibilityLabel("Add photo note")
                     .accessibilityIdentifier("photo-button")
                     if !engine.tags.isEmpty {
-                        Menu("Filter by tag", systemImage: "line.3.horizontal.decrease.circle") {
+                        Menu("Filter notes by tag", systemImage: "line.3.horizontal.decrease.circle") {
                             Picker("Tag", selection: $tag) {
                                 Text("All notes").tag(String?.none)
                                 ForEach(engine.tags, id: \.self) { tag in
@@ -281,10 +284,10 @@ private struct SearchHitRow: View {
             if hit.isKeyword {
                 Text("Keyword match")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             }
         }
-        .accessibilityLabel("Search result, \(hit.note.name)")
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("search-hit")
     }
 }
@@ -292,7 +295,12 @@ private struct SearchHitRow: View {
 private struct NoteRow: View {
     let note: Note
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
+        // Side by side, the largest text would break the date and status mid-word.
+        let footer = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         VStack(alignment: .leading, spacing: 4) {
             if let title = note.title {
                 Text(title)
@@ -309,30 +317,30 @@ private struct NoteRow: View {
             if let summary = note.summary {
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.readableSecondary)
             }
             if !note.tags.isEmpty {
                 Text(note.tags.map { "#\($0)" }.joined(separator: " "))
                     .font(.caption)
                     .foregroundStyle(.tint)
             }
-            HStack {
+            footer {
                 if note.audioURL != nil {
                     Image(systemName: "waveform")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.readableSecondary)
                         .accessibilityLabel("Voice note")
                 }
                 if note.imageURL != nil {
                     Image(systemName: "photo")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.readableSecondary)
                         .accessibilityLabel("Photo note")
                 }
                 Text(note.createdAt, format: .dateTime.day().month().hour().minute())
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
+                    .foregroundStyle(Color.readableSecondary)
+                if !textSize.isAccessibilitySize { Spacer() }
                 if !note.text.isEmpty {
                     EnrichmentStatusView(status: note.enrichment)
                 }

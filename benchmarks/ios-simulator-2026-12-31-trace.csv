@@ -1,0 +1,14 @@
+track,name,start_s,duration_s,prompt_tokens,response_tokens,ended
+os_signpost dev.cairn,Benchmark,6.350,19.444,,,yes
+Foundation Models request,Session 1,6.356,19.436,,,yes
+Foundation Models inference,Session 1 prompt,6.356,12.066,41,11,yes
+Foundation Models inference,Session 1 response,18.422,7.371,41,11,yes
+os_signpost dev.cairn,Benchmark,25.794,8.316,,,yes
+Foundation Models request,Session 2,25.799,8.311,,,yes
+Foundation Models inference,Session 2 prompt,25.799,6.933,310,13,yes
+Foundation Models inference,Session 2 response,32.732,1.377,310,13,yes
+os_signpost dev.cairn,Benchmark,34.110,20.152,,,yes
+Foundation Models request,Session 3,34.114,20.147,,,yes
+Foundation Models inference,Session 3 prompt,34.114,12.862,63,17,yes
+Foundation Models inference,Session 3 response,46.976,7.285,63,17,yes
+os_signpost dev.cairn,Benchmark,54.262,6.440,,,"no, recording stopped"

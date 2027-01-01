@@ -1,0 +1,5 @@
+timestamp,device,os,build,backend,prompt,pass,elapsed_s,first_text_ms,first_text_tokens,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,tokens_per_s,total_ms,peak_app_memory_mb,thermal_start,thermal_end,battery_start,battery_end,battery_state
+2026-12-31T08:59:05Z,"Simulator (iPhone19,2) on MacBookPro18,1",iOS 27.3,Release,mlx qwen3-1.7b-4bit-float32,short-summary,1,0.0,24363,1,30,0,10,0,,32108,1179.9,,,,,
+2026-12-31T08:59:37Z,"Simulator (iPhone19,2) on MacBookPro18,1",iOS 27.3,Release,mlx qwen3-1.7b-4bit-float32,medium-summary,1,32.1,194262,1,299,0,18,0,,206064,1251.5,,,,,
+2026-12-31T09:03:03Z,"Simulator (iPhone19,2) on MacBookPro18,1",iOS 27.3,Release,mlx qwen3-1.7b-4bit-float32,question,1,238.2,35672,1,51,0,6,0,,38708,1192.3,,,,,
+2026-12-31T09:03:41Z,"Simulator (iPhone19,2) on MacBookPro18,1",iOS 27.3,Release,mlx qwen3-1.7b-4bit-float32,long-answer,1,276.9,21103,1,29,0,256,0,1.22,230730,1219.5,,,,,

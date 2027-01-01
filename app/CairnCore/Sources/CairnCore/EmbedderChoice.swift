@@ -19,6 +19,14 @@ public enum EmbedderChoice: String, CaseIterable, Sendable {
         }
     }
 
+    /// Why this embedder can't be used, in words for the screen. Nil when it can.
+    public var problem: String? {
+        switch self {
+        case .nlContextual: nil
+        case .coreAI: CoreAIEmbedder.problem()
+        }
+    }
+
     public static func makeEmbedder() -> (any Embedder)? {
         switch stored {
         case .nlContextual:

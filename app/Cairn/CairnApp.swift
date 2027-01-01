@@ -4,20 +4,41 @@ import SwiftUI
 @main
 struct CairnApp: App {
     @State private var launch = Launch()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            switch launch {
-            case .ready(let engine):
-                NoteListView(engine: engine)
-                    .dynamicTypeSize(.xSmall ... .accessibility5)
-            case .failed(let message):
-                ContentUnavailableView(
-                    "Cairn can't open your notes",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(message)
-                )
-                .dynamicTypeSize(.xSmall ... .accessibility5)
+            Group {
+                switch launch {
+                case .ready(let engine):
+                    NoteListView(engine: engine)
+                        .tint(.readableTint)
+                case .benchmark(let benchmark):
+                    NavigationStack {
+                        BenchmarkView(autostart: benchmark)
+                    }
+                    .tint(.readableTint)
+                case .failed(let message):
+                    ContentUnavailableView(
+                        "Cairn can't open your notes",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(message)
+                    )
+                }
+            }
+            .onChange(of: scenePhase, initial: true) {
+                // A model may have arrived while Cairn was away. It is installed
+                // here, whatever screen is open.
+                guard case .ready = launch else { return }
+                ModelWeightsManager.live.isInFront = scenePhase != .background
+                guard scenePhase == .active else { return }
+                Task { await ModelWeightsManager.live.resume() }
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification)
+            ) { _ in
+                // About 1 GB, by far the most Cairn holds. The next question loads it again.
+                MLXLanguageModelLoader.shared.unload()
             }
         }
     }
@@ -25,12 +46,17 @@ struct CairnApp: App {
 
 private enum Launch {
     case ready(CairnEngine)
+    case benchmark(BenchmarkLaunch)
     case failed(String)
 
     @MainActor
     init() {
         do {
-            self = .ready(try Self.openEngine())
+            if let benchmark = BenchmarkLaunch() {
+                self = .benchmark(benchmark)
+            } else {
+                self = .ready(try Self.openEngine())
+            }
         } catch {
             self = .failed(error.localizedDescription)
         }
@@ -41,15 +67,18 @@ private enum Launch {
         #if DEBUG
         // Hosting a test run must never open, or migrate, the person's notes.
         let isTestHost = NSClassFromString("XCTestCase") != nil
-        MLXLanguageModelLoader.shared.refresh()
         let backend = DebugAvailability.languageModelBackend() ?? LanguageModelBackend.stored
-        let model = LanguageModelBackend.makeModel(backend)
+        let scripted = DebugFixtures.scriptedModel
         let engine = try CairnEngine(
-            storage: isTestHost ? .inMemory : .onDisk,
-            model: model,
-            availability: DebugAvailability.provider() ?? { .system },
-            contextBudget: DebugAvailability.contextBudget()
+            storage: isTestHost || DebugFixtures.usesMemoryStore ? .inMemory : .onDisk,
+            model: scripted ?? LanguageModelBackend.makeModel(backend),
+            availability: DebugAvailability.provider(for: backend)
+                ?? { scripted == nil ? .current(for: backend) : .available },
+            contextBudget: scripted == nil
+                ? DebugAvailability.contextBudget(for: backend)
+                : ContextBudget(contextSize: 4096) { $0.count / 4 }
         )
+        try DebugFixtures.seed(engine)
         // To get a voice note onto a simulator without the file picker:
         //     -cairn-import-audio <path>
         if let path = UserDefaults.standard.string(forKey: "cairn-import-audio") {
@@ -57,9 +86,11 @@ private enum Launch {
         }
         return engine
         #else
-        MLXLanguageModelLoader.shared.refresh()
-        let model = LanguageModelBackend.makeModel(LanguageModelBackend.stored)
-        return try CairnEngine(model: model)
+        let backend = LanguageModelBackend.stored
+        return try CairnEngine(
+            model: LanguageModelBackend.makeModel(backend),
+            availability: { .current(for: backend) },
+            contextBudget: LanguageModelBackend.contextBudget(for: backend))
         #endif
     }
 }

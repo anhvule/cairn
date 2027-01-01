@@ -9,6 +9,9 @@
 /* Begin PBXBuildFile section */
 		CA1000000000000000000101 /* CairnCore in Frameworks */ = {isa = PBXBuildFile; productRef = CA1000000000000000000401 /* CairnCore */; };
 		CA1000000000000000000102 /* CairnCore in Frameworks */ = {isa = PBXBuildFile; productRef = CA1000000000000000000402 /* CairnCore */; };
+		CA1000000000000000000103 /* WeightsInbox in Frameworks */ = {isa = PBXBuildFile; productRef = CA1000000000000000000403 /* WeightsInbox */; };
+		CA1000000000000000000104 /* WeightsInbox in Frameworks */ = {isa = PBXBuildFile; productRef = CA1000000000000000000404 /* WeightsInbox */; };
+		CA1000000000000000000105 /* WeightsDownloader.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = CA1000000000000000000605 /* WeightsDownloader.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,13 +29,35 @@
 			remoteGlobalIDString = CA1000000000000000000201;
 			remoteInfo = Cairn;
 		};
+		CA1000000000000000000503 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CA1000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CA1000000000000000000204;
+			remoteInfo = WeightsDownloader;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CA1000000000000000001501 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				CA1000000000000000000105 /* WeightsDownloader.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CA1000000000000000000601 /* Cairn.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cairn.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA1000000000000000000602 /* CairnUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CairnUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA1000000000000000000603 /* CairnCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = CairnCore; sourceTree = "<group>"; };
 		CA1000000000000000000604 /* CairnEvals.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CairnEvals.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA1000000000000000000605 /* WeightsDownloader.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = WeightsDownloader.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -58,6 +83,16 @@
 			path = CairnCore/Tests/CairnCoreTests/Device;
 			sourceTree = "<group>";
 		};
+		CA1000000000000000000705 /* WeightsDownloader */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WeightsDownloader;
+			sourceTree = "<group>";
+		};
+		CA1000000000000000000706 /* Config */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Config;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +101,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CA1000000000000000000101 /* CairnCore in Frameworks */,
+				CA1000000000000000000103 /* WeightsInbox in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,6 +120,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA1000000000000000000804 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA1000000000000000000104 /* WeightsInbox in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -92,6 +136,8 @@
 			children = (
 				CA1000000000000000000603 /* CairnCore */,
 				CA1000000000000000000701 /* Cairn */,
+				CA1000000000000000000705 /* WeightsDownloader */,
+				CA1000000000000000000706 /* Config */,
 				CA1000000000000000000702 /* CairnUITests */,
 				CA1000000000000000000703 /* Evals */,
 				CA1000000000000000000704 /* Device */,
@@ -105,6 +151,7 @@
 				CA1000000000000000000601 /* Cairn.app */,
 				CA1000000000000000000602 /* CairnUITests.xctest */,
 				CA1000000000000000000604 /* CairnEvals.xctest */,
+				CA1000000000000000000605 /* WeightsDownloader.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -119,10 +166,12 @@
 				CA1000000000000000001001 /* Sources */,
 				CA1000000000000000000801 /* Frameworks */,
 				CA1000000000000000001201 /* Resources */,
+				CA1000000000000000001501 /* Embed ExtensionKit Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CA1000000000000000001303 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CA1000000000000000000701 /* Cairn */,
@@ -130,6 +179,7 @@
 			name = Cairn;
 			packageProductDependencies = (
 				CA1000000000000000000401 /* CairnCore */,
+				CA1000000000000000000403 /* WeightsInbox */,
 			);
 			productName = Cairn;
 			productReference = CA1000000000000000000601 /* Cairn.app */;
@@ -181,6 +231,29 @@
 			productReference = CA1000000000000000000604 /* CairnEvals.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		CA1000000000000000000204 /* WeightsDownloader */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA1000000000000000001105 /* Build configuration list for PBXNativeTarget "WeightsDownloader" */;
+			buildPhases = (
+				CA1000000000000000001004 /* Sources */,
+				CA1000000000000000000804 /* Frameworks */,
+				CA1000000000000000001204 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				CA1000000000000000000705 /* WeightsDownloader */,
+			);
+			name = WeightsDownloader;
+			packageProductDependencies = (
+				CA1000000000000000000404 /* WeightsInbox */,
+			);
+			productName = WeightsDownloader;
+			productReference = CA1000000000000000000605 /* WeightsDownloader.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -201,6 +274,9 @@
 					CA1000000000000000000203 = {
 						CreatedOnToolsVersion = 27.2;
 						TestTargetID = CA1000000000000000000201;
+					};
+					CA1000000000000000000204 = {
+						CreatedOnToolsVersion = 27.3;
 					};
 				};
 			};
@@ -224,6 +300,7 @@
 				CA1000000000000000000201 /* Cairn */,
 				CA1000000000000000000202 /* CairnUITests */,
 				CA1000000000000000000203 /* CairnEvals */,
+				CA1000000000000000000204 /* WeightsDownloader */,
 			);
 		};
 /* End PBXProject section */
@@ -244,6 +321,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CA1000000000000000001203 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA1000000000000000001204 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -274,6 +358,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA1000000000000000001004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -286,6 +377,11 @@
 			isa = PBXTargetDependency;
 			target = CA1000000000000000000201 /* Cairn */;
 			targetProxy = CA1000000000000000000502 /* PBXContainerItemProxy */;
+		};
+		CA1000000000000000001303 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CA1000000000000000000204 /* WeightsDownloader */;
+			targetProxy = CA1000000000000000000503 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -339,12 +435,12 @@
 		CA1000000000000000001403 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Cairn.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_BAAppGroupID = group.dev.anhvule.cairn;
-				INFOPLIST_KEY_BAHasManagedAssetPacks = YES;
+				INFOPLIST_FILE = "Config/Cairn-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";
@@ -359,7 +455,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.Cairn;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.Cairn$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
@@ -370,12 +466,12 @@
 		CA1000000000000000001404 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Cairn.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_BAAppGroupID = group.dev.anhvule.cairn;
-				INFOPLIST_KEY_BAHasManagedAssetPacks = YES;
+				INFOPLIST_FILE = "Config/Cairn-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Cairn;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cairn scans documents with the camera and saves them as notes on this iPhone.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Cairn records your voice notes and transcribes them on this iPhone.";
@@ -390,7 +486,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.Cairn;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.Cairn$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
@@ -406,7 +502,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.CairnUITests$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -422,7 +518,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.CairnUITests$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -439,7 +535,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnEvals;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.CairnEvals$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -456,11 +552,61 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.anhvule.CairnEvals;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.CairnEvals$(CAIRN_ID_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Cairn.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Cairn";
+			};
+			name = Release;
+		};
+		CA1000000000000000001409 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cairn.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WeightsDownloader-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Cairn model downloads";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.Cairn$(CAIRN_ID_SUFFIX).WeightsDownloader";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CA1000000000000000001410 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Cairn.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WeightsDownloader-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Cairn model downloads";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.anhvule.Cairn$(CAIRN_ID_SUFFIX).WeightsDownloader";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -503,6 +649,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		CA1000000000000000001105 /* Build configuration list for PBXNativeTarget "WeightsDownloader" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA1000000000000000001409 /* Debug */,
+				CA1000000000000000001410 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -520,6 +675,14 @@
 		CA1000000000000000000402 /* CairnCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CairnCore;
+		};
+		CA1000000000000000000403 /* WeightsInbox */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WeightsInbox;
+		};
+		CA1000000000000000000404 /* WeightsInbox */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WeightsInbox;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
