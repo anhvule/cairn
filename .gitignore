@@ -28,3 +28,8 @@ python/out/
 # Screen recordings (link them from notes instead)
 *.mov
 *.mp4
+
+# Local agent tooling
+.harness/
+roci-home/
+.claude/settings.local.json
