@@ -31,3 +31,4 @@ _Coming in weeks 5–6. Apple's on-device model vs MLX models: time to first tok
 | `notes/log/` | Weekly learning log |
 | `notes/concepts/` | ML concepts in my own words |
 | `notes/decisions/` | Decision records |
+| `docs/testflight.md` | How a build gets to TestFlight |
