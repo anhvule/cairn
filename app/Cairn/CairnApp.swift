@@ -29,7 +29,9 @@ struct CairnApp: App {
             .onChange(of: scenePhase, initial: true) {
                 // A model may have arrived while Cairn was away. It is installed
                 // here, whatever screen is open.
-                guard scenePhase == .active, case .ready = launch else { return }
+                guard case .ready = launch else { return }
+                ModelWeightsManager.live.isInFront = scenePhase != .background
+                guard scenePhase == .active else { return }
                 Task { await ModelWeightsManager.live.resume() }
             }
             .onReceive(NotificationCenter.default.publisher(
