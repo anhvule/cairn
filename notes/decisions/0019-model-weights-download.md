@@ -10,8 +10,12 @@ Status: accepted, 2026-12-31. Checked in the simulator. **Not checked on an iPho
 - **Checked before it counts.** When all files are there, Cairn compares size and SHA-256, then renames the folder into `Documents/models`. A model is installed whole or not at all. The extension doesn't check: it has little time, and Cairn has to be opened to use the model anyway. So a download that ends in the background is installed when Cairn is next opened.
 - **Memory** shown is the size of the weights plus 650 MB, the same sum that decides whether MLX may load them ([0016](0016-mlx-backend.md)). A model above 45% of the device's RAM can't be downloaded or used, and the row says why.
 - **Space:** a download needs its size plus 500 MB free. A disk that fills up midway is named as the reason.
-- **After a broken connection** only the parts under way start again, at most 96 MB. Background Assets can't resume a failed download, but Hugging Face serves any stretch of a file. iOS would open all 31 parts at once and lose some of each, so `queue.json` in the inbox lists the parts nobody has started, and Cairn or the extension starts the next one when a part arrives.
-- **Trying again:** Cairn tries a broken part up to five times, then stops with the reason, and Download goes on from there. Opening Cairn goes on with a download that broke off while it was closed. "Discard this download" removes what had arrived.
+- **After a broken connection** only the parts under way start again, at most 96 MB. Background Assets can't resume a failed foreground download, which is what Cairn starts while it is open, but Hugging Face serves any stretch of a file. iOS would open all 31 parts at once and lose some of each, so `queue.json` in the inbox lists the parts nobody has started, and Cairn or the extension starts the next one when a part arrives.
+- **Trying again:** Cairn tries a broken part up to five times, then stops with the reason, and Download goes on from there. Without any internet connection ("not connected") it stops at once. Opening Cairn goes on with a download that broke off while it was closed. "Discard this download" removes what had arrived.
+- **While Cairn is closed** iOS resumes a broken background download by itself, in the middle of a part. In the simulator it went on when the server came back after 40 s, without Cairn being opened.
+- **When iOS starts nothing in the background** (Low Power Mode, or Background App Refresh off), iOS cancels the parts under way a few seconds after Cairn leaves the screen, and refuses new ones. They go back in the queue, and the download goes on when Cairn is opened. So each time Cairn is left, up to 96 MB start over; one download of the whole file would be cancelled too, and start over completely. The text beside the button says that Cairn has to stay open then. Checked in the simulator with Background App Refresh off (see below). Low Power Mode wasn't: the simulator has none.
+- **Parts that iOS keeps:** with Background App Refresh off and Cairn closed, iOS doesn't start the extension. It keeps the finished parts and hands them over with the next part that arrives after Cairn is opened. So Cairn fetches parts that were started but aren't here last, and only if they still haven't come.
+- **The queue has a lock** (`flock` on a file in the inbox), because the app and the extension both change it. It is held only while the file is read and written. `BADownloadManager`'s exclusive control was not used: it covers every call to the manager and answers later, and the extension has to start the next part before its callback returns.
 - **Joining:** when all parts are there, each is added to the file and deleted, so this needs room for one part more. It can be interrupted anywhere. The SHA-256 is that of the whole file.
 - **Deleting** shows how much was freed. Deleting the model in use goes back to Apple's model.
 - **Mobile data** is allowed. The text beside the button says so.
@@ -55,10 +59,23 @@ Unit tests cover wrong content, too little space before and during a download, f
 | 222 MB | every connection cut, Cairn open; three parts tried again after 3 s |
 | 416 MB | Cairn closed; the extension starts the next parts |
 | 608 MB | every connection cut and the server gone for 5 s, Cairn still closed |
-| 610 MB | Cairn opened again; the download goes on |
+| 610 MB | Cairn opened again; the download goes on (it also does without that, see above) |
 | 1,001 MB | installed, with the right SHA-256 |
 
 So 22 MB of 979.5 were sent twice. Before this change, each cut started the 968 MB file again. How soon iOS starts the extension's downloads on an iPhone is not known.
+
+**Background App Refresh off for Cairn**, 2027-01-01, same simulator, the server at 16 MB/s. The setting was written with `defaults` (`com.apple.mt`, `KeepAppsUpToDateAppList`); the log of `backgroundassets.user` confirms that iOS obeyed it.
+
+| Time | Sent | What happened |
+|---|---|---|
+| 15:43:20 | 97 MB | Cairn left for another app |
+| 15:43:26 | | iOS: "does NOT allow BG activity, canceling all active downloads"; three parts cancelled |
+| 15:43:46 | 184 MB | Cairn in front again; it goes on without a tap |
+| 15:43:55 | 281 MB | Cairn closed; iOS finishes three parts and keeps them, and starts nothing |
+| 15:44:07 | 376 MB | Cairn opened; it goes on, and the three parts are handed over |
+| 15:44:58 | 1,056 MB | installed, with the right SHA-256 |
+
+Only the three cancelled parts were fetched twice.
 
 **Ask on the downloaded model** was run outside the app, because stock MLX can't start in a simulator ([0016](0016-mlx-backend.md)). The files Cairn had installed were copied out, widened to `float32` and run with the patched MLX in `playground/mlx-simulator-cpu`, Release, on the Mac's CPU. Two of the sample questions (`CAIRN_EVAL_CASES=1-2`), 20:45 to 21:07: both got full marks for the answer and the citation. The second answer also had a raw note id in its text. Apple's contextual embedder couldn't be loaded in that run, so it says nothing about search. The app itself has not answered with a downloaded model; that needs an iPhone.
 

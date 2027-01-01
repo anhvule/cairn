@@ -40,6 +40,10 @@ final class BackgroundAssetsTransport: ModelWeightsTransport {
             where error.domain == BAErrorDomain && error.code == BAErrorCode.downloadAlreadyScheduled.rawValue {
             // iOS is still fetching it for an earlier request, for example from
             // before Cairn was deleted and installed again. That one will do.
+        } catch let error as NSError
+            where error.domain == BAErrorDomain
+            && error.code == BAErrorCode.downloadBackgroundActivityProhibited.rawValue {
+            throw ModelWeightsNotNow()
         }
     }
 

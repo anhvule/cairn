@@ -91,6 +91,15 @@ public enum ModelWeightsStore: Sendable {
         return whole <= file.bytes && whole >= part.end
     }
 
+    /// Removes what doesn't belong to the model: the queue, and a part that was added
+    /// but not deleted, or that arrived a second time.
+    static func keepOnly(_ files: [ModelWeightsOffering.File], in folder: URL) throws {
+        let names = Set(files.map(\.name))
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) where !names.contains(name) {
+            try FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+
     /// Moves a checked folder to where the MLX backend looks. A model is there
     /// whole or not at all, because this is a rename.
     static func install(_ folder: URL, as id: String, in root: URL) throws {

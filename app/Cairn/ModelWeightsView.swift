@@ -31,7 +31,7 @@ struct ModelWeightsView: View {
                 .foregroundStyle(Color.readableSecondary)
         } footer: {
             Text(
-                "Cairn downloads a model only when you ask, from huggingface.co, and sends nothing from your notes. It also uses mobile data, so Wi-Fi is better. The download goes on when you leave Cairn. Open Cairn again afterwards to finish."
+                "Cairn downloads a model only when you ask, from huggingface.co, and sends nothing from your notes. It also uses mobile data, so Wi-Fi is better. The download goes on when you leave Cairn, unless Low Power Mode is on or Background App Refresh is off. Open Cairn again afterwards to finish."
             )
             .foregroundStyle(Color.readableSecondary)
         }

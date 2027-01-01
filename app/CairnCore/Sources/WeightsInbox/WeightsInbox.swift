@@ -52,6 +52,10 @@ public struct WeightsInbox: Sendable {
 
     /// Writes down which parts nobody has started yet, for whoever starts the next.
     public func setQueue(_ parts: [WeightsPart], of model: String) throws {
+        try alone { try write(parts, of: model) }
+    }
+
+    private func write(_ parts: [WeightsPart], of model: String) throws {
         try JSONEncoder().encode(parts).write(to: queueFile(of: model), options: .atomic)
     }
 
@@ -60,8 +64,9 @@ public struct WeightsInbox: Sendable {
         return (try? JSONDecoder().decode([WeightsPart].self, from: data)) ?? []
     }
 
+    /// Nobody starts another part after this.
     public func removeQueue(of model: String) {
-        try? FileManager.default.removeItem(at: queueFile(of: model))
+        try? alone { try FileManager.default.removeItem(at: queueFile(of: model)) }
     }
 
     private func queueFile(of model: String) -> URL { folder(for: model).appending(path: "queue.json") }
@@ -70,10 +75,42 @@ public struct WeightsInbox: Sendable {
     /// a part that iOS has finished but not handed over looks missing, and would
     /// otherwise be fetched twice.
     public func takeNext(of model: String, running: Int) throws -> [WeightsPart] {
-        let queue = queue(of: model)
-        let next = queue.prefix(max(0, WeightsPart.atOnce - running))
-        if !next.isEmpty { try setQueue(Array(queue.dropFirst(next.count)), of: model) }
-        return Array(next)
+        try alone {
+            let all = queue(of: model)
+            // One may have arrived after it was queued again.
+            let waiting = all.filter { !hasArrived($0, of: model) }
+            let next = waiting.prefix(max(0, WeightsPart.atOnce - running))
+            if waiting.count - next.count != all.count { try write(Array(waiting.dropFirst(next.count)), of: model) }
+            return Array(next)
+        }
+    }
+
+    /// Returns a part that couldn't be started, unless the download has stopped.
+    public func putBack(_ part: WeightsPart, of model: String) throws {
+        try alone {
+            let queue = queue(of: model)
+            guard FileManager.default.fileExists(atPath: queueFile(of: model).path), !queue.contains(part) else { return }
+            try write([part] + queue, of: model)
+        }
+    }
+
+    private func hasArrived(_ part: WeightsPart, of model: String) -> Bool {
+        let place = folder(for: model).appending(path: part.name, directoryHint: .notDirectory)
+        return (try? FileManager.default.attributesOfItem(atPath: place.path))?[.size] as? UInt64 == part.bytes
+    }
+
+    /// Keeps the app and its extension from changing a queue at the same time.
+    /// Only for a moment: iOS ends a process that is suspended with a shared lock.
+    private func alone<T>(_ change: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let lock = Darwin.open(root.appending(path: ".lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        // Closing it also unlocks it.
+        defer { close(lock) }
+        while flock(lock, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        }
+        return try change()
     }
 
     /// Takes a finished file. iOS deletes it as soon as its callback returns, so
