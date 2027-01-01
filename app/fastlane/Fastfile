@@ -1,0 +1,65 @@
+# Builds Cairn and uploads it to TestFlight. Meant for CI: the certificate and
+# both profiles are installed by .github/workflows/ios-testflight.yml first.
+# Run locally, it changes the signing settings in Cairn.xcodeproj.
+
+default_platform(:ios)
+
+APP_ID = "dev.anhvule.Cairn".freeze
+EXTENSION_ID = "dev.anhvule.Cairn.WeightsDownloader".freeze
+
+platform :ios do
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: ENV.fetch("APP_STORE_CONNECT_PRIVATE_KEY"),
+    )
+
+    sign_for_distribution
+
+    build_app(
+      project: "Cairn.xcodeproj",
+      scheme: "Cairn",
+      configuration: "Release",
+      # On the command line, so that the app and the extension get the same number.
+      xcargs: "CURRENT_PROJECT_VERSION=#{ENV.fetch('BUILD_NUMBER')}",
+      export_method: "app-store",
+      export_options: {
+        signingStyle: "manual",
+        teamID: ENV.fetch("APPLE_TEAM_ID"),
+        provisioningProfiles: {
+          APP_ID => ENV.fetch("APP_PROFILE_NAME"),
+          EXTENSION_ID => ENV.fetch("EXTENSION_PROFILE_NAME"),
+        },
+      },
+      output_directory: "build",
+      output_name: "Cairn.ipa",
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true,
+      skip_submission: true,
+    )
+  end
+
+  # Set per target: on the command line a profile would apply to the Swift
+  # packages too, and they can't have one.
+  private_lane :sign_for_distribution do
+    {
+      "Cairn" => ENV.fetch("APP_PROFILE_NAME"),
+      "WeightsDownloader" => ENV.fetch("EXTENSION_PROFILE_NAME"),
+    }.each do |target, profile|
+      update_code_signing_settings(
+        path: "Cairn.xcodeproj",
+        targets: [target],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: ENV.fetch("APPLE_TEAM_ID"),
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile,
+      )
+    end
+  end
+end

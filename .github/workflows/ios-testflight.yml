@@ -1,0 +1,149 @@
+name: iOS — TestFlight
+
+# Started by hand: Actions → "iOS — TestFlight" → Run workflow.
+# Setup and secrets: docs/testflight.md.
+on:
+  workflow_dispatch:
+  # To ship every merge instead:
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: ios-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Cairn needs the iOS 27 SDK. The macos-15 and macos-26 images have no Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      XCODE_VERSION: '27.3'
+      APP_ID: dev.anhvule.Cairn
+      EXTENSION_ID: dev.anhvule.Cairn.WeightsDownloader
+      APP_GROUP: group.dev.anhvule.cairn
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # A missing secret otherwise shows up minutes later as a signing error.
+      - name: Check that all secrets are set
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          IOS_DIST_CERTIFICATE_BASE64: ${{ secrets.IOS_DIST_CERTIFICATE_BASE64 }}
+          IOS_DIST_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_EXTENSION_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_EXTENSION_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          missing=0
+          for v in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID \
+                   APP_STORE_CONNECT_PRIVATE_KEY IOS_DIST_CERTIFICATE_BASE64 \
+                   IOS_DIST_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 \
+                   IOS_EXTENSION_PROVISIONING_PROFILE_BASE64; do
+            if [ -z "${!v:-}" ]; then
+              echo "::error::Secret $v is missing or empty. See docs/testflight.md."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      # MLX compiles Metal shaders, and Xcode ships without the compiler.
+      - name: Get the Metal Toolchain
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: app
+
+      - name: Import the distribution certificate
+        env:
+          P12_BASE64: ${{ secrets.IOS_DIST_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo -n "$P12_BASE64" | base64 -d > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          rm "$RUNNER_TEMP/dist.p12"
+          # Lets codesign use the key without asking.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" ~/Library/Keychains/login.keychain-db
+          security default-keychain -s "$KEYCHAIN"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q 'Apple Distribution'; then
+            echo "::error::IOS_DIST_CERTIFICATE_BASE64 holds no valid Apple Distribution certificate with its private key."
+            exit 1
+          fi
+
+      # One profile for the app, one for the download extension. Their names are
+      # read from the files, so there is no name to keep in sync.
+      - name: Install the provisioning profiles
+        env:
+          APP_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          EXTENSION_PROFILE: ${{ secrets.IOS_EXTENSION_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          install_profile() { # secret name, base64, bundle id, variable for the profile's name
+            local file="$RUNNER_TEMP/profile.mobileprovision" plist="$RUNNER_TEMP/profile.plist"
+            local uuid name app_id dir
+            echo -n "$2" | base64 -d > "$file"
+            security cms -D -i "$file" > "$plist"
+            uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist")
+            name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$plist")
+            app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$plist")
+            if [ "${app_id#*.}" != "$3" ]; then
+              echo "::error::$1 is for ${app_id#*.}, not $3."
+              exit 1
+            fi
+            # Only development and ad hoc profiles list devices.
+            if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$plist" > /dev/null 2>&1; then
+              echo "::error::$1 is a development or ad hoc profile. TestFlight needs an App Store Connect one."
+              exit 1
+            fi
+            if ! /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$plist" 2> /dev/null \
+                | grep -qw "$APP_GROUP"; then
+              echo "::error::$1 lacks the app group $APP_GROUP. Add it to the App ID $3, then make the profile again."
+              exit 1
+            fi
+            # Xcode 16 and later look in the first folder, older tools in the second.
+            for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+                       "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+              mkdir -p "$dir"
+              cp "$file" "$dir/$uuid.mobileprovision"
+            done
+            echo "$4=$name" >> "$GITHUB_ENV"
+            echo "Installed '$name' for $3"
+          }
+          install_profile IOS_PROVISIONING_PROFILE_BASE64 "$APP_PROFILE" "$APP_ID" APP_PROFILE_NAME
+          install_profile IOS_EXTENSION_PROVISIONING_PROFILE_BASE64 "$EXTENSION_PROFILE" "$EXTENSION_ID" EXTENSION_PROFILE_NAME
+
+      - name: Build and upload
+        working-directory: app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          # Always rising, also when a run is started again.
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          FASTLANE_SKIP_UPDATE_CHECK: 'true'
+        run: bundle exec fastlane beta

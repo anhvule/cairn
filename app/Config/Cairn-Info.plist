@@ -15,9 +15,18 @@
 			<string>huggingface.co</string>
 		</array>
 	</dict>
+	<!-- App Store Connect wants these two. Nothing is downloaded at install. -->
+	<key>BAMaxInstallSize</key>
+	<integer>0</integer>
+	<key>BAEssentialMaxInstallSize</key>
+	<integer>0</integer>
 	<!-- iOS may fetch this address by itself. Cairn has no use for that, so it is
 	     one that can't exist (RFC 2606) and no server hears from the phone. -->
 	<key>BAManifestURL</key>
 	<string>https://cairn.invalid/no-manifest</string>
+	<!-- Cairn only uses HTTPS and SHA-256 from iOS. Without this key every
+	     TestFlight build waits for an answer about encryption. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

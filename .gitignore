@@ -10,6 +10,10 @@ build/
 .swiftpm/
 .build/
 
+# fastlane
+app/fastlane/report.xml
+app/fastlane/README.md
+
 # Python
 python/.venv/
 __pycache__/
