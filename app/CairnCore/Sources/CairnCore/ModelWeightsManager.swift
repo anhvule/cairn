@@ -24,6 +24,9 @@ public final class ModelWeightsManager {
     public private(set) var inUse: ModelWeightsOffering.ID?
     /// How much the last deletion freed.
     public private(set) var lastFreedBytes: UInt64?
+    /// False while Cairn is in the background. The app keeps this up to date, and
+    /// calls `resume()` after each return.
+    @ObservationIgnored public var isInFront = true
     private var states: [ModelWeightsOffering.ID: State] = [:]
     private var problems: [ModelWeightsOffering.ID: String] = [:]
     /// Downloads that stopped and that iOS hasn't finished cancelling.
@@ -136,8 +139,11 @@ public final class ModelWeightsManager {
     private func startNext(of offering: ModelWeightsOffering) {
         guard let inbox else { return }
         // Not a part that has arrived: the extension may have taken it, unseen from here.
+        // Nor one that waits in the queue: late news of its progress, from before iOS
+        // cancelled it, can make it look under way.
         let busy = underWay[offering.id, default: []].union(retrying[offering.id] ?? [])
             .intersection(missingParts(of: offering, in: inbox).map(\.name))
+            .subtracting(inbox.queue(of: offering.id).map(\.name))
         do {
             for part in try inbox.takeNext(of: offering.id, running: busy.count) {
                 guard start(part, of: offering) else { return }
@@ -163,14 +169,15 @@ public final class ModelWeightsManager {
         }
     }
 
-    /// Asks again every few seconds for as long as Cairn runs. iOS suspends it soon
-    /// in the background, so most often this goes on when Cairn is opened.
+    /// Asks again every few seconds while Cairn is in front. In the background iOS
+    /// would refuse again, and could suspend Cairn while it holds the inbox's lock,
+    /// which ends it. `resume()` goes on then.
     private func startLater(_ offering: ModelWeightsOffering) {
-        guard waiting.insert(offering.id).inserted else { return }
+        guard isInFront, waiting.insert(offering.id).inserted else { return }
         Task {
             try? await Task.sleep(for: retryDelay)
             waiting.remove(offering.id)
-            if wanted(offering.id) != nil { startNext(of: offering) }
+            if isInFront, wanted(offering.id) != nil { startNext(of: offering) }
         }
     }
 

@@ -494,11 +494,12 @@ struct ModelWeightsTests {
         try transport.deliver("config.json", Self.config, of: "large")
         // A part that broke is refused as well.
         transport.fail("model.safetensors.part0", URLError(.networkConnectionLost), of: "large")
-        try await Task.sleep(for: .milliseconds(150))
+        try await eventually {
+            Set(inbox.queue(of: "large").map(\.name))
+                == ["model.safetensors.part0", "model.safetensors.part2", "model.safetensors.part3"]
+        }
         #expect(manager.problem(with: large) == nil)
         #expect(transport.pending == ["large/model.safetensors.part1"], "not cancelled")
-        #expect(Set(inbox.queue(of: "large").map(\.name))
-            == ["model.safetensors.part0", "model.safetensors.part2", "model.safetensors.part3"])
         try deliverPart(1, from: transport)
         #expect(manager.state(of: large) == .downloading(received: 1_002))
 
@@ -532,6 +533,43 @@ struct ModelWeightsTests {
             try deliverPart(Int(String(file.last!))!, from: transport)
         }
         try await eventually { manager.state(of: large) == .installed }
+    }
+
+    /// Each piece of news reaches the manager in a task of its own.
+    @Test("News of a part's progress that comes after its cancellation doesn't hold up the download")
+    func lateProgress() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        let files = try transport.pending.map { try #require(WeightsInbox.parts(of: $0)).file }
+        #expect(files.count == 3)
+        for file in files {
+            transport.fail(file, URLError(.cancelled), of: "large")
+            transport.onEvent?(.received(bytes: 1, model: "large", file: file))
+        }
+        #expect(transport.pending.isEmpty)
+        try await eventually { transport.pending.count == 3 }
+    }
+
+    @Test("In the background Cairn doesn't keep asking, and goes on when it is opened")
+    func asksOnlyInFront() async throws {
+        let transport = FakeTransport()
+        let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
+        manager.download(large)
+        transport.isRefusing = true
+        // The first cancellation comes just before Cairn leaves, with the next try pending.
+        transport.fail("config.json", URLError(.cancelled), of: "large")
+        manager.isInFront = false
+        for index in 0...1 { transport.fail("model.safetensors.part\(index)", URLError(.cancelled), of: "large") }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(transport.refusals == 0)
+        #expect(inbox.queue(of: "large").count == 5)
+        #expect(manager.state(of: large) == .downloading(received: 0))
+
+        transport.isRefusing = false
+        manager.isInFront = true
+        await manager.resume()
+        #expect(transport.pending.count == 3)
     }
 
     @Test("Opening Cairn goes on with parts that iOS refused while it was closed")
@@ -588,7 +626,8 @@ struct ModelWeightsTests {
         try await eventually { manager.state(of: large) == .installed }
     }
 
-    @Test("A part that arrives a second time isn't left in the model, and its failure is no problem")
+    /// `leftoverPart` covers a copy that is still there after the parts were put together.
+    @Test("A part that is fetched twice does no harm, whether the second copy fails, arrives or is on its way")
     func fetchedTwice() async throws {
         let transport = FakeTransport()
         let (manager, _) = launch(transport, offerings: [large], partBytes: 1_000)
@@ -597,10 +636,12 @@ struct ModelWeightsTests {
         transport.fail("model.safetensors.part0", URLError(.notConnectedToInternet), of: "large")
         #expect(manager.problem(with: large) == nil)
         for index in 1...3 { try deliverPart(index, from: transport) }
+        transport.pending.insert("large/model.safetensors.part1")
         try transport.deliver("config.json", Self.config, of: "large")
         #expect(manager.state(of: large) == .checking)
         try deliverPart(2, from: transport)
         try await eventually { manager.state(of: large) == .installed }
+        #expect(transport.pending.isEmpty, "cancelled, as nobody needs it")
         #expect(try FileManager.default.contentsOfDirectory(atPath: models.appending(path: "large").path).sorted()
             == ["config.json", "model.safetensors"])
     }
@@ -735,9 +776,13 @@ private final class FakeTransport: ModelWeightsTransport {
     var pending: Set<String> = []
     /// As in Low Power Mode, with Cairn in the background.
     var isRefusing = false
+    var refusals = 0
 
     func start(_ file: ModelWeightsOffering.Part, of model: String) throws {
-        if isRefusing { throw ModelWeightsNotNow() }
+        if isRefusing {
+            refusals += 1
+            throw ModelWeightsNotNow()
+        }
         let name = WeightsInbox.identifier(model: model, file: file.name)
         started.append(name)
         ranges[name] = file.request.value(forHTTPHeaderField: "Range")
